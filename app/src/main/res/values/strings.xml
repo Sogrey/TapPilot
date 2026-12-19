@@ -118,4 +118,9 @@
     <!-- D4-3 流程面板 -->
     <string name="flow_panel_title">流程列表</string>
     <string name="flow_empty">暂无事件。点下方「添加事件」创建，或长按条目拖动排序。</string>
+
+    <!-- D4-5 设置面板 / 保存 -->
+    <string name="settings_panel_title">脚本设置（仅本脚本）</string>
+    <string name="hub_saved">已保存到「我的脚本」</string>
+    <string name="hub_save_failed">保存失败，请重试</string>
 </resources>

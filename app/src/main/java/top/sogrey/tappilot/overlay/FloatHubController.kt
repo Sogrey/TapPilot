@@ -13,8 +13,10 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import top.sogrey.tappilot.R
+import top.sogrey.tappilot.data.Repos
 import top.sogrey.tappilot.data.model.TapScript
 import top.sogrey.tappilot.service.RunState
 import top.sogrey.tappilot.service.TapPilotService
@@ -302,16 +304,39 @@ class FloatHubController private constructor(context: Context) {
         r.findViewById<TextView>(R.id.text_hub_show)?.setTextColor(color)
     }
 
-    // ---- 设置 / 保存 / 关闭（D4-5 接入，当前占位） ----
+    // ---- 设置 / 保存 / 关闭（D4-5） ----
 
-    /** 「设置」：打开脚本级设置面板（D4-5 接入）。 */
+    /** 「设置」：打开脚本级设置面板（用户规格：仅此脚本有效）。 */
     private fun onSettingsAction() {
-        wip(R.string.hub_wip_settings)
+        val script = currentScript()
+        if (script == null) {
+            Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
+            return
+        }
+        SettingsPanelController.get(appContext).show(script) { updated ->
+            working = updated
+            lastScript = updated
+        }
     }
 
-    /** 「保存」：落库到「我的脚本」（D4-5 接入）。 */
+    /** 「保存」：把会话脚本（含未保存编辑：事件/标记拖动/设置）落库到「我的脚本」。 */
     private fun onSaveAction() {
-        wip(R.string.hub_wip_save)
+        val script = currentScript()
+        if (script == null || script.id == 0L) {
+            Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch {
+            runCatching { Repos.repository(appContext).update(script) }
+                .onSuccess {
+                    android.util.Log.i("TapPilotHub", "script #%d saved".format(script.id))
+                    Toast.makeText(appContext, R.string.hub_saved, Toast.LENGTH_SHORT).show()
+                }
+                .onFailure {
+                    android.util.Log.e("TapPilotHub", "save failed", it)
+                    Toast.makeText(appContext, R.string.hub_save_failed, Toast.LENGTH_SHORT).show()
+                }
+        }
     }
 
     /** 占位提示。 */
