@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 控制条（参考原应用 view_control_view.xml：竖排图标 + 60% 白底圆角） -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_control_bar"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <TextView
+        android:id="@+id/text_hub_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingBottom="4dp"
+        android:textAppearance="?attr/textAppearanceLabelSmall"
+        tools:text="运行中" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_hub_pause"
+        style="?attr/materialButtonOutlinedStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minWidth="96dp"
+        android:minHeight="40dp"
+        android:text="@string/hub_pause" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_hub_stop"
+        style="?attr/materialButtonOutlinedStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:minWidth="96dp"
+        android:minHeight="40dp"
+        android:text="@string/hub_stop" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_hub_collapse"
+        style="?attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:minWidth="96dp"
+        android:minHeight="36dp"
+        android:text="@string/hub_collapse"
+        android:textAppearance="?attr/textAppearanceLabelMedium" />
+</LinearLayout>

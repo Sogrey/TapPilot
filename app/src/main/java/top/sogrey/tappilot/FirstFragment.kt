@@ -111,6 +111,14 @@ class FirstFragment : Fragment() {
             }
             service.scriptRunner.start(full)
             Toast.makeText(requireContext(), getString(R.string.script_running, full.name), Toast.LENGTH_SHORT).show()
+            // 启动脚本后退到后台，交由悬浮球控制（悬浮窗未授权时仍可回应用内停止）
+            val hub = top.sogrey.tappilot.overlay.FloatHubController.get(requireContext())
+            if (!top.sogrey.tappilot.permissions.Permissions.canDrawOverlays(requireContext())) {
+                top.sogrey.tappilot.permissions.Permissions.openOverlaySettings(requireContext())
+            } else {
+                hub.show()
+                requireActivity().moveTaskToBack(true)
+            }
         }
     }
 

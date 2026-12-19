@@ -66,4 +66,13 @@
     <string name="edit_save">保存</string>
     <string name="edit_saved">已保存</string>
     <string name="edit_load_failed">脚本不存在或已删除</string>
+
+    <!-- D3 悬浮控制 -->
+    <string name="hub_title_running">TapPilot 运行中</string>
+    <string name="hub_title_idle">TapPilot</string>
+    <string name="hub_pause">暂停</string>
+    <string name="hub_resume">继续</string>
+    <string name="hub_stop">停止</string>
+    <string name="hub_collapse">收起</string>
+    <string name="hub_no_service">无障碍服务未连接</string>
 </resources>

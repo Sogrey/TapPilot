@@ -32,13 +32,14 @@ class TapPilotService : AccessibilityService() {
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         scriptRunner.stop()
-        instance = null
+        // 仅当 instance 还指向自己时才清空：防止重绑竞态把新实例清掉
+        if (instance === this) instance = null
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         scriptRunner.stop()
-        instance = null
+        if (instance === this) instance = null
         super.onDestroy()
     }
 

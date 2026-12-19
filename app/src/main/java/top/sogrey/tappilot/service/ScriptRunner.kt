@@ -24,18 +24,41 @@ class ScriptRunner(
 
     private var worker: Thread? = null
 
+    /** 状态变更监听（悬浮球颜色联动等 UI 用）。 */
+    private val stateListeners = mutableListOf<(RunState) -> Unit>()
+
+    fun addStateListener(listener: (RunState) -> Unit) {
+        synchronized(stateListeners) { stateListeners.add(listener) }
+        listener(machine.state)
+    }
+
+    fun removeStateListener(listener: (RunState) -> Unit) {
+        synchronized(stateListeners) { stateListeners.remove(listener) }
+    }
+
+    private fun notifyState() {
+        val snapshot = synchronized(stateListeners) { stateListeners.toList() }
+        android.util.Log.d("TapPilotRunner", "notifyState: state=${machine.state} listeners=${snapshot.size}")
+        snapshot.forEach { it(machine.state) }
+    }
+
     fun state(): RunState = machine.state
     val isRunning: Boolean get() = machine.isRunning
 
     @Synchronized
     fun start(script: TapScript, onEachTap: ((Int, Float, Float) -> Unit)? = null): Boolean {
         if (!machine.start()) return false
+        notifyState()
         stopRequested = false
         paused = false
         worker = Thread {
             runCatching { run(script, onEachTap) }
-                .onFailure { if (!stopRequested) machine.stop() }
+                .onFailure {
+                    android.util.Log.e("TapPilotRunner", "script run failed", it)
+                    if (!stopRequested) machine.stop()
+                }
             if (machine.stop() || machine.state == RunState.STOPPED) machine.reset()
+            notifyState()
             onComplete()
         }.apply {
             name = "TapPilot-ScriptRunner"
@@ -46,12 +69,14 @@ class ScriptRunner(
 
     fun pause(): Boolean {
         if (!machine.pause()) return false
+        notifyState()
         paused = true
         return true
     }
 
     fun resume(): Boolean {
         if (!machine.resume()) return false
+        notifyState()
         paused = false
         return true
     }
@@ -59,6 +84,7 @@ class ScriptRunner(
     @Synchronized
     fun stop(): Boolean {
         val stopped = machine.stop()
+        notifyState()
         stopRequested = true
         paused = false
         return stopped
