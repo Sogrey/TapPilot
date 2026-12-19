@@ -63,4 +63,4 @@ FrameLayout (match_parent, 全屏透明)
 - 资源：apktool 解码 `res/layout/view_control_view.xml`、`view_get_point.xml`、`drawable/bg_control.xml`
 - 空壳统计：AutoClickService 165 方法 77 空（前轮 ev_f1ad4961…）
 
-> AI生成
+
