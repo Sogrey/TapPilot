@@ -111,6 +111,13 @@ class FirstFragment : Fragment() {
             }
             service.scriptRunner.start(full)
             Toast.makeText(requireContext(), getString(R.string.script_running, full.name), Toast.LENGTH_SHORT).show()
+            // 启动脚本后悬浮条以收起态出现（贴边窄条），应用退到后台
+            if (!top.sogrey.tappilot.permissions.Permissions.canDrawOverlays(requireContext())) {
+                top.sogrey.tappilot.permissions.Permissions.openOverlaySettings(requireContext())
+            } else {
+                top.sogrey.tappilot.overlay.FloatHubController.get(requireContext()).showWithScript(full)
+                requireActivity().moveTaskToBack(true)
+            }
         }
     }
 

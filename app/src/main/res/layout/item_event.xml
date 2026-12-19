@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp"
+    android:background="@drawable/bg_event_item"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="6dp"
+    android:paddingBottom="10dp">
+
+    <!-- 序号 -->
+    <TextView
+        android:id="@+id/text_event_order"
+        android:layout_width="28dp"
+        android:layout_height="wrap_content"
+        android:textAppearance="?attr/textAppearanceLabelLarge"
+        tools:text="1" />
+
+    <!-- 事件摘要 -->
+    <TextView
+        android:id="@+id/text_event_summary"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        tools:text="点击(540,960) 延时 100ms" />
+
+    <!-- 操作：上移 / 下移 / 删除 -->
+    <ImageView
+        android:id="@+id/img_event_up"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:contentDescription="@string/edit_event_move_up"
+        android:padding="6dp"
+        android:src="@drawable/ic_arrow_up"
+        android:tint="@color/hub_icon" />
+
+    <ImageView
+        android:id="@+id/img_event_down"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:contentDescription="@string/edit_event_move_down"
+        android:padding="6dp"
+        android:src="@drawable/ic_arrow_down"
+        android:tint="@color/hub_icon" />
+
+    <ImageView
+        android:id="@+id/img_event_delete"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:contentDescription="@string/edit_event_delete"
+        android:padding="6dp"
+        android:src="@drawable/ic_delete"
+        android:tint="@color/hub_icon_stop" />
+</LinearLayout>

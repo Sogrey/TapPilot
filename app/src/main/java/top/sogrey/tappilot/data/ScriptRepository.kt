@@ -7,6 +7,7 @@ import top.sogrey.tappilot.data.db.AppDatabase
 import top.sogrey.tappilot.data.db.PointEntity
 import top.sogrey.tappilot.data.db.ScriptDao
 import top.sogrey.tappilot.data.db.ScriptEntity
+import top.sogrey.tappilot.data.model.ActionType
 import top.sogrey.tappilot.data.model.LoopMode
 import top.sogrey.tappilot.data.model.TapPoint
 import top.sogrey.tappilot.data.model.TapScript
@@ -28,7 +29,15 @@ class ScriptRepository(private val dao: ScriptDao) {
         val swp = dao.getWithPoints(id) ?: return null
         return swp.script.toModel(
             points = swp.points.sortedBy { it.order }
-                .mapIndexed { index, p -> TapPoint(order = index, x = p.x, y = p.y, delayMs = p.delayMs) }
+                .mapIndexed { index, p ->
+                    TapPoint(
+                        order = index, x = p.x, y = p.y, x2 = p.x2, y2 = p.y2,
+                        type = p.type.toActionType(),
+                        pressMs = p.pressMs, swipeMs = p.swipeMs,
+                        fingerCount = p.fingerCount,
+                        delayMs = p.delayMs,
+                    )
+                }
         )
     }
 
@@ -37,9 +46,7 @@ class ScriptRepository(private val dao: ScriptDao) {
         val now = System.currentTimeMillis()
         val id = dao.insertScript(script.toEntity(now, now))
         if (script.points.isNotEmpty()) {
-            dao.insertPoints(script.points.mapIndexed { index, p ->
-                PointEntity(scriptId = id, order = index, x = p.x, y = p.y, delayMs = p.delayMs)
-            })
+            dao.insertPoints(script.points.mapIndexed { index, p -> p.toEntity(id, index) })
         }
         return id
     }
@@ -51,9 +58,7 @@ class ScriptRepository(private val dao: ScriptDao) {
         dao.updateScript(script.toEntity(old.createdAt, System.currentTimeMillis()).copy(id = script.id))
         dao.clearPoints(script.id)
         if (script.points.isNotEmpty()) {
-            dao.insertPoints(script.points.mapIndexed { index, p ->
-                PointEntity(scriptId = script.id, order = index, x = p.x, y = p.y, delayMs = p.delayMs)
-            })
+            dao.insertPoints(script.points.mapIndexed { index, p -> p.toEntity(script.id, index) })
         }
     }
 
@@ -84,7 +89,25 @@ class ScriptRepository(private val dao: ScriptDao) {
         createdAt = createdAt,
         updatedAt = updatedAt,
     )
+
+    private fun TapPoint.toEntity(scriptId: Long, order: Int) = PointEntity(
+        scriptId = scriptId,
+        order = order,
+        x = x,
+        y = y,
+        x2 = x2,
+        y2 = y2,
+        delayMs = delayMs,
+        type = type.name,
+        pressMs = pressMs,
+        swipeMs = swipeMs,
+        fingerCount = fingerCount,
+    )
 }
+
+/** DB type 字段 → ActionType，null/未知回退 CLICK。 */
+internal fun String?.toActionType(): ActionType =
+    this?.let { runCatching { ActionType.valueOf(it) }.getOrNull() } ?: ActionType.CLICK
 
 object Repos {
     fun repository(context: Context): ScriptRepository =

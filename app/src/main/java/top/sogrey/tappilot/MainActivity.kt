@@ -45,6 +45,12 @@ class MainActivity : AppCompatActivity() {
         appBarConfiguration = AppBarConfiguration(navController.graph)
         setupActionBarWithNavController(navController, appBarConfiguration)
 
+        // 编辑页隐藏 FAB（新建入口只在首页有意义，且避免遮保存按钮）
+        navController.addOnDestinationChangedListener { _, destination, _ ->
+            binding.fab.visibility =
+                if (destination.id == R.id.SecondFragment) android.view.View.GONE else android.view.View.VISIBLE
+        }
+
         binding.fab.setOnClickListener { view ->
             // FAB：新建一个空白脚本，列表由 Room Flow 自动刷新
             lifecycleScope.launch {

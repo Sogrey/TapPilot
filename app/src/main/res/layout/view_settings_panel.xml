@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 悬浮设置面板：仅当前脚本有效的全局配置（名称/循环/间隔/抖动） -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_flow_panel"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/settings_panel_title"
+            android:textAppearance="?attr/textAppearanceTitleMedium"
+            android:textColor="@color/hub_icon" />
+
+        <ImageView
+            android:id="@+id/btn_set_close"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:contentDescription="@string/hub_close"
+            android:padding="7dp"
+            android:src="@drawable/ic_close"
+            android:tint="@color/hub_icon_stop" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="280dp"
+            android:orientation="vertical">
+
+            <EditText
+                android:id="@+id/edit_set_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/edit_name_hint"
+                android:inputType="text"
+                android:maxLines="1"
+                android:textColor="@color/hub_icon" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="@string/edit_loop_mode"
+                android:textAppearance="?attr/textAppearanceLabelMedium"
+                android:textColor="@color/hub_icon" />
+
+            <RadioGroup
+                android:id="@+id/group_set_loop"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <RadioButton
+                    android:id="@+id/radio_set_single"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/loop_single" />
+
+                <RadioButton
+                    android:id="@+id/radio_set_sequence"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/loop_sequence" />
+
+                <RadioButton
+                    android:id="@+id/radio_set_infinite"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/loop_infinite" />
+            </RadioGroup>
+
+            <EditText
+                android:id="@+id/edit_set_loop_count"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:hint="@string/edit_loop_count"
+                android:inputType="number"
+                android:maxLines="1"
+                android:textColor="@color/hub_icon" />
+
+            <EditText
+                android:id="@+id/edit_set_interval"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/edit_interval"
+                android:inputType="number"
+                android:maxLines="1"
+                android:textColor="@color/hub_icon" />
+
+            <EditText
+                android:id="@+id/edit_set_jitter_radius"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/edit_jitter_radius"
+                android:inputType="number"
+                android:maxLines="1"
+                android:textColor="@color/hub_icon" />
+
+            <EditText
+                android:id="@+id/edit_set_jitter_interval"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/edit_jitter_interval"
+                android:inputType="number"
+                android:maxLines="1"
+                android:textColor="@color/hub_icon" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btn_set_cancel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/cancel" />
+
+                <Button
+                    android:id="@+id/btn_set_ok"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:text="@string/confirm" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

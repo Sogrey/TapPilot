@@ -1,0 +1,450 @@
+package top.sogrey.tappilot.overlay
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.PixelFormat
+import android.os.SystemClock
+import android.util.DisplayMetrics
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.ImageView
+import android.widget.TextView
+import android.widget.Toast
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import top.sogrey.tappilot.R
+import top.sogrey.tappilot.data.Repos
+import top.sogrey.tappilot.data.model.TapScript
+import top.sogrey.tappilot.service.RunState
+import top.sogrey.tappilot.service.TapPilotService
+
+/**
+ * 悬浮控制器（贴右边缘单列窄条，参考同类项目侧边控制栏）。
+ *
+ * 展开态 8 格（用户规格）：运行/停止（共用一格，按状态切换）、添加、显示、流程列表、设置、保存、关闭、收起。
+ * 收起态只有一格运行/停止。
+ *
+ * 交互语义（用户规格）：
+ * - 收起是用户手动选择的形态：收起后点运行→变停止，点停止后保持收起，不自动展开；
+ * - 长按收起态 → 展开；
+ * - 展开态点「运行」→ 开始运行并自动收起；运行结束若用户未手动收起过则自动展开；
+ * - 「关闭」= 停止运行 + 收起控制条 / 标记层 / 流程面板。
+ *
+ * 标记层（D4-4）：「显示」开关控制；添加事件后默认开启；标记可拖动改坐标。
+ */
+class FloatHubController private constructor(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
+    private var rail: View? = null          // 当前展示的窄条（收起或展开）
+    private var railLp: WindowManager.LayoutParams? = null
+    private var expanded = false            // 当前 rail 是展开态？
+    private var userCollapsed = false       // 用户手动收起过（决定停止后是否自动展开）
+    private var lastScript: TapScript? = null // 收起态「运行」按钮要重跑的脚本
+    private var lastY = -1                  // 记住拖动后的纵向位置，展开/收起切换不跳位
+    private var markerVisible = false       // 「显示」开关：事件位置标记层
+
+    /** 编辑会话脚本（流程面板/标记拖动改动后同步，运行与保存都用它当最新快照）。 */
+    private var working: TapScript? = null
+
+    private val stateListener: (RunState) -> Unit = { state ->
+        rail?.post { onRunnerStateChanged(state) }
+    }
+
+    val isShown: Boolean get() = rail != null
+
+    /** 显示悬浮条（应用内启动脚本后调用）。 */
+    fun show() {
+        if (isShown) return
+        if (!android.provider.Settings.canDrawOverlays(appContext)) return
+        addRail(expandedState = true)
+        TapPilotService.instance?.scriptRunner?.addStateListener(stateListener)
+    }
+
+    /** 应用内带脚本启动：记录脚本，以展开态显示；运行后由状态监听自动收起。 */
+    fun showWithScript(script: TapScript) {
+        lastScript = script
+        working = script
+        userCollapsed = false
+        if (!android.provider.Settings.canDrawOverlays(appContext)) return
+        if (!isShown) {
+            addRail(expandedState = true)
+        }
+        TapPilotService.instance?.scriptRunner?.addStateListener(stateListener)
+        refreshMarkers()
+    }
+
+    fun hide() {
+        MarkerLayerController.get(appContext).clear()
+        FlowPanelController.get(appContext).dismiss()
+        TapPilotService.instance?.scriptRunner?.removeStateListener(stateListener)
+        removeRail()
+    }
+
+    // ---- 状态响应 ----
+
+    private fun onRunnerStateChanged(state: RunState) {
+        when (state) {
+            RunState.RUNNING, RunState.PAUSED -> {
+                // 运行中：确保收起（若在展开态启动，自动收起不算用户选择）
+                if (expanded) {
+                    userCollapsed = false
+                    addRail(expandedState = false)
+                }
+                refreshRunAction(state)
+            }
+            RunState.IDLE, RunState.STOPPED -> {
+                // 结束：用户手动收起过 → 保持收起；否则回到展开态
+                if (!userCollapsed) {
+                    if (!expanded) addRail(expandedState = true) else refreshRunAction(state)
+                } else {
+                    refreshRunAction(RunState.IDLE)
+                }
+            }
+        }
+    }
+
+    /** 运行/停止共用格：idle→运行图标；running/paused→停止图标（收起态与展开态同步刷新）。 */
+    private fun refreshRunAction(state: RunState) {
+        val r = rail ?: return
+        val running = state == RunState.RUNNING || state == RunState.PAUSED
+        if (expanded) {
+            r.findViewById<ImageView>(R.id.img_hub_action)?.apply {
+                setImageResource(if (running) R.drawable.ic_stop else R.drawable.ic_play)
+                setColorFilter(appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon))
+            }
+            r.findViewById<TextView>(R.id.text_hub_action)?.apply {
+                setText(if (running) R.string.hub_stop else R.string.hub_run)
+                setTextColor(appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon))
+            }
+        } else {
+            r.findViewById<ImageView>(R.id.img_collapsed_action)?.apply {
+                setImageResource(if (running) R.drawable.ic_stop else R.drawable.ic_play)
+                setColorFilter(appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon))
+            }
+            r.findViewById<TextView>(R.id.text_collapsed_action)?.apply {
+                setText(if (running) R.string.hub_stop else R.string.hub_run)
+                setTextColor(appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon))
+            }
+        }
+    }
+
+    // ---- 窗口操作 ----
+
+    private fun addRail(expandedState: Boolean) {
+        removeRail()
+        val view = runCatching {
+            val themed = android.view.ContextThemeWrapper(appContext, R.style.Theme_TapPilot)
+            val layout = if (expandedState) R.layout.view_hub_expanded else R.layout.view_hub_collapsed
+            android.view.LayoutInflater.from(themed).inflate(layout, null)
+        }.onFailure {
+            android.util.Log.e("TapPilotHub", "inflate rail failed", it)
+        }.getOrNull() ?: return
+
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END   // 贴右边缘
+            x = 0                                   // END 贴边
+            y = if (lastY >= 0) lastY else (realMetrics().heightPixels * 0.30f).toInt()
+        }
+
+        when (expandedState) {
+            true -> bindExpanded(view)
+            false -> bindCollapsed(view)
+        }
+
+        // 收起态：长按展开（用户规格）
+        installTouch(view) { if (!expandedState) expandByUser() }
+
+        rail = view
+        railLp = lp
+        expanded = expandedState
+        runCatching { wm.addView(view, lp) }
+            .onFailure { android.util.Log.e("TapPilotHub", "addView rail failed", it) }
+        refreshRunAction(TapPilotService.instance?.scriptRunner?.state() ?: RunState.IDLE)
+        refreshShowButton()
+    }
+
+    private fun bindCollapsed(view: View) {
+        view.setOnClickListener { onRunAction() }
+    }
+
+    /** 展开态 8 格点击绑定。 */
+    private fun bindExpanded(view: View) {
+        view.findViewById<View>(R.id.btn_hub_action)?.setOnClickListener { onRunAction() }
+        view.findViewById<View>(R.id.btn_hub_add)?.setOnClickListener { openFlowPanel(addMode = true) }
+        view.findViewById<View>(R.id.btn_hub_show)?.setOnClickListener { onToggleMarkers() }
+        view.findViewById<View>(R.id.btn_hub_flow)?.setOnClickListener { openFlowPanel(addMode = false) }
+        view.findViewById<View>(R.id.btn_hub_settings)?.setOnClickListener { onSettingsAction() }
+        view.findViewById<View>(R.id.btn_hub_save)?.setOnClickListener { onSaveAction() }
+        view.findViewById<View>(R.id.btn_hub_close)?.setOnClickListener { onCloseAction() }
+        view.findViewById<View>(R.id.btn_hub_collapse)?.setOnClickListener {
+            userCollapsed = true
+            addRail(expandedState = false)
+        }
+    }
+
+    private fun expandByUser() {
+        userCollapsed = false
+        addRail(expandedState = true)
+    }
+
+    /** 运行/停止共用动作：运行中→停止；否则→启动记录的脚本。 */
+    private fun onRunAction() {
+        val runner = TapPilotService.instance?.scriptRunner
+        if (runner == null) {
+            Toast.makeText(appContext, R.string.hub_no_service, Toast.LENGTH_SHORT).show()
+            return
+        }
+        when (runner.state()) {
+            RunState.RUNNING, RunState.PAUSED -> runner.stop()
+            else -> startLastScript(runner)
+        }
+    }
+
+    private fun startLastScript(runner: top.sogrey.tappilot.service.ScriptRunner) {
+        val script = working ?: lastScript
+        if (script == null || script.points.isEmpty()) {
+            Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
+            return
+        }
+        runner.start(script)
+        // 状态监听里会自动收起
+    }
+
+    // ---- 流程面板 ----
+
+    /** 「添加」/「流程列表」入口：打开悬浮流程面板（无脚本会话时提示）。 */
+    private fun openFlowPanel(addMode: Boolean) {
+        val script = currentScript()
+        if (script == null) {
+            Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
+            return
+        }
+        FlowPanelController.get(appContext).show(
+            script,
+            startInAddMode = addMode,
+            onChanged = { updated ->
+                working = updated
+                lastScript = updated
+                refreshMarkers()
+            },
+            onEventAdded = {
+                // 用户规格：添加事件后默认在屏幕上绘制标记层
+                markerVisible = true
+                refreshShowButton()
+                refreshMarkers()
+            },
+        )
+    }
+
+    /** 会话脚本（含未保存的编辑态）。 */
+    private fun currentScript(): TapScript? = working ?: lastScript
+
+    // ---- 标记层（D4-4） ----
+
+    /** 「显示」：事件位置标记层显隐；图标着色指示开关状态。 */
+    private fun onToggleMarkers() {
+        val script = currentScript()
+        if (script == null) {
+            Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
+            return
+        }
+        markerVisible = !markerVisible
+        if (markerVisible) {
+            showMarkers(script)
+        } else {
+            MarkerLayerController.get(appContext).clear()
+        }
+        refreshShowButton()
+    }
+
+    /** 标记层刷新：不可见时不动；可见时按当前脚本重建。 */
+    private fun refreshMarkers() {
+        if (!markerVisible) return
+        val script = currentScript() ?: return
+        showMarkers(script)
+    }
+
+    private fun showMarkers(script: TapScript) {
+        MarkerLayerController.get(appContext).show(script) { order, x, y ->
+            onMarkerMoved(order, x, y)
+        }
+    }
+
+    /** 标记拖动：新坐标回写事件，同步会话脚本与流程面板列表。 */
+    private fun onMarkerMoved(order: Int, x: Float, y: Float) {
+        val updated = currentScript()?.let { s ->
+            if (order !in s.points.indices) return@let null
+            val points = s.points.toMutableList()
+            points[order] = points[order].copy(x = x, y = y)
+            s.copy(points = points)
+        } ?: return
+        working = updated
+        lastScript = updated
+        FlowPanelController.get(appContext).syncFromOutside(updated)
+    }
+
+    /** 「显示」按钮染色：开→橄榄绿。 */
+    private fun refreshShowButton() {
+        val r = rail ?: return
+        if (!expanded) return
+        val color = appContext.getColor(if (markerVisible) R.color.perm_ok else R.color.hub_icon)
+        r.findViewById<ImageView>(R.id.img_hub_show)?.setColorFilter(color)
+        r.findViewById<TextView>(R.id.text_hub_show)?.setTextColor(color)
+    }
+
+    // ---- 设置 / 保存 / 关闭（D4-5） ----
+
+    /** 「设置」：打开脚本级设置面板（用户规格：仅此脚本有效）。 */
+    private fun onSettingsAction() {
+        val script = currentScript()
+        if (script == null) {
+            Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
+            return
+        }
+        SettingsPanelController.get(appContext).show(script) { updated ->
+            working = updated
+            lastScript = updated
+        }
+    }
+
+    /** 「保存」：把会话脚本（含未保存编辑：事件/标记拖动/设置）落库到「我的脚本」。 */
+    private fun onSaveAction() {
+        val script = currentScript()
+        if (script == null || script.id == 0L) {
+            Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch {
+            runCatching { Repos.repository(appContext).update(script) }
+                .onSuccess {
+                    android.util.Log.i("TapPilotHub", "script #%d saved".format(script.id))
+                    Toast.makeText(appContext, R.string.hub_saved, Toast.LENGTH_SHORT).show()
+                }
+                .onFailure {
+                    android.util.Log.e("TapPilotHub", "save failed", it)
+                    Toast.makeText(appContext, R.string.hub_save_failed, Toast.LENGTH_SHORT).show()
+                }
+        }
+    }
+
+    /** 占位提示。 */
+    private fun wip(resId: Int) {
+        Toast.makeText(appContext, resId, Toast.LENGTH_SHORT).show()
+    }
+
+    /** 「关闭」：停止运行并移除全部悬浮 UI（控制条/标记/面板）。Toast 反馈让操作可感知。 */
+    private fun onCloseAction() {
+        TapPilotService.instance?.scriptRunner?.stop()
+        hide()
+        Toast.makeText(appContext, R.string.hub_closed, Toast.LENGTH_SHORT).show()
+    }
+
+    // ---- 拖拽 ----
+
+    /** 仅纵向拖动，x 固定贴右缘；记住位置供展开/收起切换复用。 */
+    private fun moveRail(view: View, dy: Int) {
+        val lp = railLp ?: return
+        val dm = realMetrics()
+        lp.y = (lp.y + dy).coerceIn(0, (dm.heightPixels - view.height).coerceAtLeast(0))
+        lastY = lp.y
+        wm.updateViewLayout(view, lp)
+    }
+
+    /**
+     * 统一的触摸处理：拖动纵向移动 + 单击派发 + 长按回调。
+     *
+     * 展开态每个格子都 clickable，会吃掉父容器的触摸事件，所以必须给「根视图 + 直接子项」都挂上，
+     * 否则从按钮上按下就拖不动。
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun installTouch(root: View, onLongPress: (() -> Unit)?) {
+        val targets = mutableListOf(root)
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) targets.add(root.getChildAt(i))
+        }
+        targets.forEach { installTouchOn(it, onLongPress) }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun installTouchOn(view: View, onLongPress: (() -> Unit)?) {
+        var lastY = 0f
+        var downY = 0f
+        var downAt = 0L
+        var moved = false
+        val slop = dp(8f)
+        view.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    lastY = event.rawY.also { downY = it }
+                    downAt = SystemClock.elapsedRealtime()
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dy = (event.rawY - lastY).toInt()
+                    lastY = event.rawY
+                    val dx = (event.rawX - 0f).toInt()
+                    if (abs(event.rawY - downY) > slop) moved = true
+                    if (moved) rail?.let { moveRail(it, dy) }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (event.actionMasked == MotionEvent.ACTION_UP && !moved) {
+                        val held = SystemClock.elapsedRealtime() - downAt
+                        if (onLongPress != null && held >= LONG_PRESS_MS) {
+                            onLongPress.invoke()
+                        } else if (v.isClickable) {
+                            v.performClick()
+                        }
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun removeRail() {
+        rail?.let { runCatching { wm.removeView(it) } }
+        rail = null
+        railLp = null
+    }
+
+    private fun realMetrics(): DisplayMetrics {
+        val dm = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        wm.defaultDisplay.getRealMetrics(dm)
+        return dm
+    }
+
+    private fun dp(v: Float): Float = v * appContext.resources.displayMetrics.density
+
+    companion object {
+        private const val LONG_PRESS_MS = 450L
+
+        /** 保存等异步动作用（无生命周期依赖，短任务即发即忘）。 */
+        private val scope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob(),
+        )
+
+        @Volatile
+        private var instance: FloatHubController? = null
+
+        fun get(context: Context): FloatHubController =
+            instance ?: synchronized(this) {
+                instance ?: FloatHubController(context).also { instance = it }
+            }
+    }
+}
