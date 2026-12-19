@@ -100,11 +100,81 @@ class GesturePlayer(private val service: AccessibilityService) {
         )
     }
 
+    /** 多指点击：同一坐标多条 stroke 同时按下（每指一段微小位移，符合系统对多指手势的要求）。 */
+    fun multiTap(
+        x: Float,
+        y: Float,
+        fingers: Int = 2,
+        pressDuration: Long = DEFAULT_PRESS_MS,
+        jitterRadiusPx: Int = 0,
+        random: Random = Random.Default,
+        callback: ((completed: Boolean) -> Unit)? = null,
+    ) {
+        val n = fingers.coerceIn(2, 5) // 系统手势上限 5 指
+        val strokes = (0 until n).map { i ->
+            val rx = x + jitter(jitterRadiusPx, random)
+            val ry = y + jitter(jitterRadiusPx, random)
+            // 各指带 1px 微移，避免零距离多点被系统去重
+            val path = Path().apply {
+                moveTo(rx, ry)
+                lineTo(rx + 0.5f * (i + 1), ry + 0.5f * (i + 1))
+            }
+            GestureDescriptionFactory.stroke(path, i * 10L, pressDuration.coerceAtLeast(1L))
+        }
+        dispatchStrokes(strokes, callback)
+    }
+
+    /** 系统返回键。 */
+    fun back(callback: ((Boolean) -> Unit)? = null) {
+        val ok = service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        callback?.invoke(ok)
+    }
+
+    /** 回到桌面（HOME）。 */
+    fun home(callback: ((Boolean) -> Unit)? = null) {
+        val ok = service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        callback?.invoke(ok)
+    }
+
+    private fun dispatchStrokes(
+        strokes: List<android.accessibilityservice.GestureDescription.StrokeDescription>,
+        callback: ((Boolean) -> Unit)?,
+    ) {
+        val gesture = GestureDescriptionFactory.build(strokes)
+        service.dispatchGesture(
+            gesture,
+            object : AccessibilityService.GestureResultCallback() {
+                override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                    callback?.invoke(true)
+                }
+
+                override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                    callback?.invoke(false)
+                }
+            },
+            null,
+        )
+    }
+
     companion object {
         const val DEFAULT_PRESS_MS = 50L
         const val DEFAULT_SWIPE_MS = 300L
         const val LONG_PRESS_MS = 500L
         const val DOUBLE_CLICK_GAP_MS = 80L // 双击两触间隔
+
+        /** 区域内随机点：[minX,maxX]×[minY,maxY] 均匀分布。 */
+        fun randomInRect(
+            x1: Float, y1: Float, x2: Float, y2: Float,
+            random: Random = Random.Default,
+        ): Pair<Float, Float> {
+            val minX = minOf(x1, x2)
+            val maxX = maxOf(x1, x2)
+            val minY = minOf(y1, y2)
+            val maxY = maxOf(y1, y2)
+            val px = minX + (maxX - minX) * random.nextFloat()
+            val py = minY + (maxY - minY) * random.nextFloat()
+            return px to py
+        }
 
         /** 均匀抖动：[-range, +range]，range <= 0 时不偏移。 */
         fun jitter(range: Int, random: Random = Random.Default): Float =

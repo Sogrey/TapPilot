@@ -33,7 +33,9 @@ class ScriptRepository(private val dao: ScriptDao) {
                     TapPoint(
                         order = index, x = p.x, y = p.y, x2 = p.x2, y2 = p.y2,
                         type = p.type.toActionType(),
-                        pressMs = p.pressMs, swipeMs = p.swipeMs, delayMs = p.delayMs,
+                        pressMs = p.pressMs, swipeMs = p.swipeMs,
+                        fingerCount = p.fingerCount,
+                        delayMs = p.delayMs,
                     )
                 }
         )
@@ -99,6 +101,7 @@ class ScriptRepository(private val dao: ScriptDao) {
         type = type.name,
         pressMs = pressMs,
         swipeMs = swipeMs,
+        fingerCount = fingerCount,
     )
 }
 

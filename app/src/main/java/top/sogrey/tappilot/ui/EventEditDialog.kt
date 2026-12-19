@@ -39,9 +39,9 @@ object EventEditDialog {
         // ---- 表单控件 ----
         val pad = (context.resources.displayMetrics.density * 20).toInt()
 
-        // 类型选择（点击换类型时刷新字段区）
+        // 类型选择：竖排（RadioGroup 横排不折行，9 项会溢出屏幕）
         val typeGroup = RadioGroup(context).apply {
-            orientation = RadioGroup.HORIZONTAL
+            orientation = RadioGroup.VERTICAL
         }
         ActionType.entries.forEach { type ->
             typeGroup.addView(RadioButton(context).apply {
@@ -94,14 +94,25 @@ object EventEditDialog {
                     field(context.getString(R.string.field_y), Tags.Y, start.y.toInt().toString(), pickable = true)
                     field(context.getString(R.string.field_press_ms), Tags.PRESS, start.pressMs.toString())
                 }
-                ActionType.SWIPE -> {
+                ActionType.SWIPE, ActionType.AREA_CLICK -> {
+                    // 滑动：起终点；区域点击：矩形对角点（两字段复用）
                     field(context.getString(R.string.field_x), Tags.X, start.x.toInt().toString(), pickable = true)
                     field(context.getString(R.string.field_y), Tags.Y, start.y.toInt().toString(), pickable = true)
                     field(context.getString(R.string.field_x2), Tags.X2, start.x2.toInt().toString(), pickable = true)
                     field(context.getString(R.string.field_y2), Tags.Y2, start.y2.toInt().toString(), pickable = true)
-                    field(context.getString(R.string.field_swipe_ms), Tags.SWIPE, start.swipeMs.toString())
+                    if (type == ActionType.SWIPE) {
+                        field(context.getString(R.string.field_swipe_ms), Tags.SWIPE, start.swipeMs.toString())
+                    } else {
+                        field(context.getString(R.string.field_press_ms), Tags.PRESS, start.pressMs.toString())
+                    }
                 }
-                ActionType.DELAY -> Unit // 只有延时字段
+                ActionType.MULTI_CLICK -> {
+                    field(context.getString(R.string.field_x), Tags.X, start.x.toInt().toString(), pickable = true)
+                    field(context.getString(R.string.field_y), Tags.Y, start.y.toInt().toString(), pickable = true)
+                    field(context.getString(R.string.field_fingers), Tags.FINGERS, start.fingerCount.toString())
+                    field(context.getString(R.string.field_press_ms), Tags.PRESS, start.pressMs.toString())
+                }
+                ActionType.DELAY, ActionType.BACK, ActionType.HOME -> Unit
             }
             field(context.getString(R.string.field_delay_ms), Tags.DELAY, start.delayMs.toString())
         }
@@ -154,7 +165,26 @@ object EventEditDialog {
                         swipeMs = lValue(Tags.SWIPE, start.swipeMs),
                         delayMs = lValue(Tags.DELAY, start.delayMs),
                     )
-                    ActionType.DELAY -> TapPoint(
+                    ActionType.AREA_CLICK -> TapPoint(
+                        order = index.coerceAtLeast(0),
+                        x = fValue(Tags.X, start.x),
+                        y = fValue(Tags.Y, start.y),
+                        x2 = fValue(Tags.X2, start.x2),
+                        y2 = fValue(Tags.Y2, start.y2),
+                        type = currentType,
+                        pressMs = lValue(Tags.PRESS, start.pressMs),
+                        delayMs = lValue(Tags.DELAY, start.delayMs),
+                    )
+                    ActionType.MULTI_CLICK -> TapPoint(
+                        order = index.coerceAtLeast(0),
+                        x = fValue(Tags.X, start.x),
+                        y = fValue(Tags.Y, start.y),
+                        type = currentType,
+                        fingerCount = lValue(Tags.FINGERS, start.fingerCount.toLong()).toInt().coerceIn(2, 5),
+                        pressMs = lValue(Tags.PRESS, start.pressMs),
+                        delayMs = lValue(Tags.DELAY, start.delayMs),
+                    )
+                    ActionType.DELAY, ActionType.BACK, ActionType.HOME -> TapPoint(
                         order = index.coerceAtLeast(0),
                         x = 0f, y = 0f,
                         type = currentType,
@@ -202,6 +232,7 @@ object EventEditDialog {
         const val Y2 = "y2"
         const val PRESS = "press"
         const val SWIPE = "swipe"
+        const val FINGERS = "fingers"
         const val DELAY = "delay"
     }
 }

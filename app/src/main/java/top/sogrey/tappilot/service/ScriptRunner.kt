@@ -155,6 +155,24 @@ class ScriptRunner(
                 jitterRadiusPx = script.jitterRadiusPx, random = random,
                 callback = onDone,
             )
+            ActionType.MULTI_CLICK -> player.multiTap(
+                x = point.x, y = point.y,
+                fingers = point.fingerCount,
+                pressDuration = point.pressMs,
+                jitterRadiusPx = script.jitterRadiusPx, random = random,
+                callback = onDone,
+            )
+            ActionType.AREA_CLICK -> {
+                // 区域点击：矩形内每次随机取点再点击
+                val (rx, ry) = GesturePlayer.randomInRect(point.x, point.y, point.x2, point.y2, random)
+                player.tap(
+                    x = rx, y = ry,
+                    pressDuration = point.pressMs,
+                    callback = onDone,
+                )
+            }
+            ActionType.BACK -> player.back(onDone)
+            ActionType.HOME -> player.home(onDone)
             ActionType.DELAY -> onDone(true) // 已提前处理，理论不达
         }
     }

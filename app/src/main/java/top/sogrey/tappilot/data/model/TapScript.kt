@@ -12,7 +12,7 @@ data class TapPoint(
     val order: Int,
     val x: Float,
     val y: Float,
-    /** SWIPE 终点。 */
+    /** SWIPE 终点 / AREA_CLICK 矩形对角。 */
     val x2: Float = 0f,
     val y2: Float = 0f,
     /** 事件类型，默认 CLICK（兼容旧数据）。 */
@@ -21,6 +21,8 @@ data class TapPoint(
     val pressMs: Long = 50L,
     /** 滑动时长（SWIPE 专属）。 */
     val swipeMs: Long = 300L,
+    /** 多指点击的手指数量（MULTI_CLICK，默认 2）。 */
+    val fingerCount: Int = 2,
     /** 本事件执行完到下一事件的延时。 */
     val delayMs: Long,
 )
@@ -44,5 +46,9 @@ fun TapPoint.summary(): String = when (type) {
     ActionType.DOUBLE_CLICK -> "双击(${x.toInt()},${y.toInt()})"
     ActionType.LONG_PRESS -> "长按(${x.toInt()},${y.toInt()}) ${pressMs}ms"
     ActionType.SWIPE -> "滑动(${x.toInt()},${y.toInt()})→(${x2.toInt()},${y2.toInt()}) ${swipeMs}ms"
-    ActionType.DELAY -> "延时 ${delayMs}ms"
+    ActionType.MULTI_CLICK -> "${fingerCount}指点击(${x.toInt()},${y.toInt()})"
+    ActionType.AREA_CLICK -> "区域(${x.toInt()},${y.toInt()})-(${x2.toInt()},${y2.toInt()})"
+    ActionType.DELAY -> "空白间隔 ${delayMs}ms"
+    ActionType.BACK -> "返回键"
+    ActionType.HOME -> "桌面键"
 }
