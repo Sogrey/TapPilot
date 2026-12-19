@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">TapPilot</string>
+    <string name="action_settings">设置</string>
+    <!-- Strings used for fragments for navigation -->
+    <string name="first_fragment_label">首页</string>
+    <string name="second_fragment_label">脚本编辑</string>
+
+    <!-- TapPilot 首页 -->
+    <string name="home_title">TapPilot</string>
+    <string name="home_subtitle">无广告 · 无联网 · 无时长墙</string>
+    <string name="perm_accessibility">无障碍服务</string>
+    <string name="perm_overlay">悬浮窗权限</string>
+    <string name="perm_granted">已开启</string>
+    <string name="perm_denied">未开启，点此前往设置</string>
+    <string name="home_placeholder">脚本功能将在 D2 落地：新建脚本 / 选点 / 循环点击</string>
+    <string name="fab_hint">D2 落地：新建脚本</string>
+    <string name="acc_service_label">TapPilot 手势服务</string>
+    <string name="acc_description">TapPilot 需要无障碍权限来模拟点击手势。本应用不读取任何屏幕内容，只在您启动脚本时下发手势。</string>
+
+    <!-- D1 手势自检 -->
+    <string name="selftest_title">手势自检</string>
+    <string name="selftest_desc">点击开始后应用退到后台，1.5 秒后在屏幕中下位置连点 5 次（间隔 0.6 秒）。可用于验证无障碍手势链路，例如在拨号键盘上点出数字。</string>
+    <string name="selftest_start">开始自检</string>
+    <string name="selftest_no_service">无障碍服务未连接，请先开启</string>
+    <string name="selftest_started">1.5 秒后开始测试点击…</string>
+    <string name="selftest_runner_busy">已有脚本在运行</string>
+</resources>
