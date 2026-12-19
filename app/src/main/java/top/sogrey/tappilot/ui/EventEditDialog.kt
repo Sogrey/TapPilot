@@ -55,9 +55,9 @@ object EventEditDialog {
             orientation = LinearLayout.VERTICAL
         }
 
-        fun field(hintText: String, tag: String, value: String, numeric: Boolean = true): TextInputEditText {
+        fun field(hintText: String, tag: String, value: String, numeric: Boolean = true, pickable: Boolean = false): TextInputEditText {
             val edit = TextInputEditText(context).apply {
-                setHint(hintText)
+                if (pickable) setHint(String.format("%s（长按选点）", hintText)) else setHint(hintText)
                 setText(value)
                 this.tag = tag
                 if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
@@ -67,6 +67,22 @@ object EventEditDialog {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             )
             fieldContainer.addView(edit, lp)
+            if (pickable) {
+                // 长按输入框 → 退后台 → 十字准星选点 → 按字段归属回填（起点或终点）
+                edit.setOnLongClickListener {
+                    (context as? android.app.Activity)?.moveTaskToBack(true)
+                    val forEnd = tag == Tags.X2 || tag == Tags.Y2
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        top.sogrey.tappilot.overlay.PointPickerController.get(context).pick { x, y ->
+                            val tX = if (forEnd) Tags.X2 else Tags.X
+                            val tY = if (forEnd) Tags.Y2 else Tags.Y
+                            fieldContainer.findViewWithTag<EditText>(tX)?.setText(x.toInt().toString())
+                            fieldContainer.findViewWithTag<EditText>(tY)?.setText(y.toInt().toString())
+                        }
+                    }, 400)
+                    true
+                }
+            }
             return edit
         }
 
@@ -74,15 +90,15 @@ object EventEditDialog {
             fieldContainer.removeAllViews()
             when (type) {
                 ActionType.CLICK, ActionType.DOUBLE_CLICK, ActionType.LONG_PRESS -> {
-                    field(context.getString(R.string.field_x), Tags.X, start.x.toInt().toString())
-                    field(context.getString(R.string.field_y), Tags.Y, start.y.toInt().toString())
+                    field(context.getString(R.string.field_x), Tags.X, start.x.toInt().toString(), pickable = true)
+                    field(context.getString(R.string.field_y), Tags.Y, start.y.toInt().toString(), pickable = true)
                     field(context.getString(R.string.field_press_ms), Tags.PRESS, start.pressMs.toString())
                 }
                 ActionType.SWIPE -> {
-                    field(context.getString(R.string.field_x), Tags.X, start.x.toInt().toString())
-                    field(context.getString(R.string.field_y), Tags.Y, start.y.toInt().toString())
-                    field(context.getString(R.string.field_x2), Tags.X2, start.x2.toInt().toString())
-                    field(context.getString(R.string.field_y2), Tags.Y2, start.y2.toInt().toString())
+                    field(context.getString(R.string.field_x), Tags.X, start.x.toInt().toString(), pickable = true)
+                    field(context.getString(R.string.field_y), Tags.Y, start.y.toInt().toString(), pickable = true)
+                    field(context.getString(R.string.field_x2), Tags.X2, start.x2.toInt().toString(), pickable = true)
+                    field(context.getString(R.string.field_y2), Tags.Y2, start.y2.toInt().toString(), pickable = true)
                     field(context.getString(R.string.field_swipe_ms), Tags.SWIPE, start.swipeMs.toString())
                 }
                 ActionType.DELAY -> Unit // 只有延时字段
