@@ -1,6 +1,6 @@
 # D3 悬浮层逆向参考（REA Evidence 摘要）
 
-> 来源：com.zidongdianji.autoclicker 4.7.0（SHA-256 aafc6470…）
+> 来源：同类自动点击器应用 4.7.0 渠道版（REA 7.2.0 逆向证据）
 > 方法：REA 7.2.0 inspect-android-class/method（jadx 通道）+ apktool 解码资源
 > 结论等级：布局/资源/字段结构 = 原物证据；方法体 = 渠道阉割（nop 填充），不可抄只能参考设计
 
