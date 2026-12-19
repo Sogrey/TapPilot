@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 悬浮控制条用的紧凑样式：小圆角窄条里塞 8 格；单格 56dp 高（E2E 实测 42px 级触达区太小易落空，v0.3.1 放大）、icon 22dp、标签 10sp -->
+<!-- 悬浮控制条紧凑样式：目标「窄而不难点」——单格 40dp 宽（贴边少遮挡），52dp 触达高度保底（不再回到 42px 落空的老问题），icon 18dp、标签 9sp -->
 <resources>
     <style name="HubItem">
-        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_width">40dp</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:minHeight">56dp</item>
+        <item name="android:minHeight">52dp</item>
         <item name="android:orientation">vertical</item>
         <item name="android:gravity">center</item>
-        <item name="android:paddingTop">6dp</item>
-        <item name="android:paddingBottom">6dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
         <item name="android:background">?attr/selectableItemBackground</item>
     </style>
 
     <style name="HubIcon">
-        <item name="android:layout_width">22dp</item>
-        <item name="android:layout_height">22dp</item>
+        <item name="android:layout_width">18dp</item>
+        <item name="android:layout_height">18dp</item>
     </style>
 
     <style name="HubLabel">
@@ -24,7 +24,7 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:gravity">center</item>
         <item name="android:maxLines">1</item>
-        <item name="android:textSize">10sp</item>
+        <item name="android:textSize">9sp</item>
         <item name="android:includeFontPadding">false</item>
     </style>
 </resources>

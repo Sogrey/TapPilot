@@ -1,7 +1,7 @@
 # TapPilot 开发状态交接文档（DEV-STATUS）
 
 > 维护约定：每个开发阶段（Dn）收尾或发版后更新本文件，随 docs 一并提交；新对话开场先读本文档。
-> 更新日期：2026-12-20 · 分支：dev（E2E 修复后待合并 main）· 版本：v0.3.0 发布中
+> 更新日期：2026-12-20 · 分支：dev（v0.3.1 待合并 main）· 版本：v0.3.1
 > 设计文档：`F:\github\sogrey\REA\TapPilot设计文档.md` · 逆向参考：`docs/overlay-reference.md`
 
 ---
@@ -13,15 +13,15 @@
 - 一句话：**TapPilot——无广告、无联网、无时长墙的 Android 自动点击器。**
 - 技术向：基于 AccessibilityService `dispatchGesture` 与 WindowManager 悬浮窗实现的本地化自动点击工具，支持多点序列、随机偏移防检测与脚本导入导出。
 
-## 2. 状态快照（2026-12-20，v0.3.0 发布版）
+## 2. 状态快照（2026-12-20，v0.3.1）
 
 | 项 | 状态 |
 |---|---|
-| 当前版本 | **0.3.0（versionCode 3）已含本版全部修复，随本次提交发布**；上一 tag v0.2.0 |
-| 分支 | dev 含 D3+D4+E2E 修复；待合并 main + tag v0.3.0 |
-| 构建产物 | app-debug.apk 7.98 MB（含 UI 修复）；JVM 单测 16/16 绿 |
-| 开发进度 | D0-D4 全部完成；E2E 全流程实测通过（见 §6/§7） |
-| E2E 结论 | 核心闭环✓（脚本真实点击拨号盘出数字）；关闭/停止✓；权限核验✓（仅悬浮窗+签名权限，无网络）；触达区修复✓（旧版 42px→148px） |
+| 当前版本 | **0.3.1（versionCode 4）：用户实测三问题修复**；上一 tag v0.3.0 |
+| 分支 | dev 含 v0.3.1 修复；待合并 main + tag |
+| v0.3.1 修复 | ① 「新增事件」表单重做为 Material Outlined（圆角描边+浮动标签带单位）② 运行中失控三重修复（见踩坑 #10-#12）③ 控制条 40dp 史窄（展开态宽 ~44dp/格，收起态 36dp）|
+| v0.3.1 E2E | 装机实测通过：运行中长按展开✓；展开态点停止格→STOPPED/IDLE✓；收起态点 icon 停止→三态转移✓；运行锁定 7 格变暗 0.4✓；单测 16/16 绿 |
+| 用户实测遗留 | 用户反馈的三问题代码与 E2E 均已解决；待用户真机复验后发布 |
 | 待办摘要 | ① 合并发版 ② JSON 导入导出 ③ 录制回放评估 ④ V3 图色识别 |
 
 ## 3. 目录与模块地图
@@ -71,7 +71,7 @@ app/src/main/java/top/sogrey/tappilot/
 |---|---|---|
 | JVM 单测 | RunStateMachineTest（迁移合法性）、JitterTest（抖动分布）、GestureMathTest（区域随机取点等）、ActionTypeTest（9 类型/未知回退）、模板例 | 随 D2/D3/D4 建立 |
 | androidTest | ScriptDaoTest（Room CRUD/级联，6/6 通过）、模板例 | D2 建立 |
-| E2E | **全流程已跑通（2026-12-20）**：新建脚本→添加事件→保存→启动→拨号盘真实出数字（无限循环验证到 120+ 位）；停止→自动展开→关闭全链路实测通过；权限 aapt 核验通过 | 后续发版前重跑关键路径 |
+| E2E | **全流程已跑通（v0.3.0）**：新建脚本→添加事件→保存→启动→拨号盘真实出数字；停止→自动展开→关闭全链路实测；**v0.3.1 失控修复复验（2026-12-20）**：运行中长按展开/展开态点停止/收起态点 icon 停止三次全部通过（证据 .e2e/f1-f3 + TapPilotRunner 状态日志） | 后续发版前重跑关键路径 |
 | 视觉验证 | adb screencap + 视觉模型读图（uiautomator dump 拿不到 overlay 窗口，读图 + InputDispatcher 窗口名单交叉验证） | 本次 E2E 建立的方法论 |
 
 ## 7. 踩坑清单（按时间序）
@@ -85,6 +85,13 @@ app/src/main/java/top/sogrey/tappilot/
 7. **悬浮条按钮过小**（v0.3.0 修复）：HubItem 旧样式单格触达区仅 ~42px，外部点击极易落空。已改 56dp 高度/48dp 宽度/ICON 22dp（触达区 148px），并给「关闭」加 Toast 反馈。改悬浮 UI 尺寸时保持不小于当前值。
 8. **拨号盘作为 E2E 靶子的副作用**：无限循环点击数字键会误触 "Send a message" 跳进短信；测试时选拨号盘要在跳转前完成断言，或优先用无副作用的靶子。
 9. **uiautomator dump 不能反映 overlay**（悬浮条/弹窗不往 dump 里写）：overlay 层验证一律用 screencap + 视觉模型，加 dumpsys input 交叉验证窗口 frame。
+10. **PowerShell 重定向会破坏 PNG**：`adb shell screencap -p > x.png` 拿到的文件头部是 FF FE（
+ 转换所致）无法解码；必须 `shell screencap -p /sdcard/x.png` + `adb pull`。
+11. **对话框 KEYCODE_BACK 第一次只收键盘**：输入法弹出时一次 BACK 先 IME 后对话框，自动化断言要点两次，或改点对话框内部按钮。
+12. **TextInputLayout 程序化创建不出 Outlined 款式**：默认样式参数是 Filled，`setBoxBackgroundMode(BOX_BACKGROUND_OUTLINE)` 无效（material 1.10.0）；必须 inflate XML（item_form_outlined_field.xml），常量名是 `BOX_BACKGROUND_OUTLINE`。
+13. **收起态子视图吞点击**（v0.3.1 根因1，「点停止无效」）：installTouch 曾给「根+全部直接子项」挂触摸监听，但收起态 icon/label 不可点击且几乎占满整格，v.isClickable=false 导致 performClick 被吞。修复：只给 isClickable 子项挂监听，不可点击子项事件自然回落 root。悬浮层触摸分发改动时警惕「监听者吞事件链」。
+14. **selfHitGuard 拦截区为空 rect**（v0.3.1 根因2）：wm.addView 后立即 getLocationOnScreen 拿到的是（布局未完成）空 bounds，护栏从未拦到过任何手势。修复：view.post { applyRunningLock() }；拖动后也要 view.post { updateRailBounds() } 同步。改护栏/命中检测时，凡依赖视图坐标的一律 post 后取。
+15. **脚本注入手势与用户触摸流互斥**（v0.3.1 根因3）：运行中用户按住控制条 900ms，若与 dispatchGesture 注入（~800ms 周期）重叠，系统会 CANCEL 其一——实测运行中长按展开必失败、点停止间歇失效。修复：控制条 ACTION_DOWN 置 GesturePlayer.userTouching=true，脚本每手势前 awaitUserRelease()（上限 15s 防泄漏死等）。「控制条操作永远优先」的设计口径由此落地。诊断入口：TapPilotRunner tag 的 notifyState 日志可区分「点了没进 handler」与「状态机未迁移」。
 
 ## 8. 下一步路线图（按优先级）
 
@@ -100,5 +107,6 @@ app/src/main/java/top/sogrey/tappilot/
 |---|---|---|
 | v0.2.0 | 2026-12-19 | D0-D2：基线 + Room 数据层 + 首页/编辑页 |
 | v0.3.0 | 2026-12-20 | D3+D4：悬浮层全家桶 + 9 事件类型 + DB v2 + E2E 修复（触达区放大/关闭 Toast） |
+| v0.3.1 | 2026-12-20 | 用户实测三问题：EventForm Outlined 重做；运行中失控三重修复（#13 子视图吞点击/#14 guard 空区/#15 注入冲突让路）；控制条 40dp 史窄 |
 
 > AI生成
