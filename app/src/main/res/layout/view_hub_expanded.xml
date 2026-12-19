@@ -2,7 +2,7 @@
 <!--
   展开态：贴右边缘单列竖排控制条（用户规格 8 格）
   运行/停止（共用一格，按状态切图标）、添加、显示、流程列表、设置、保存、关闭、收起
-  小圆角(3dp)、9sp 小字、icon 20dp，整条宽约 48dp，尽量少遮挡屏幕可点区域
+  小圆角(3dp)、9sp 小字、icon 18dp，整条宽约 44dp，纵向紧凑（格内边距 2dp、触达高 46dp）尽量少遮挡屏幕可点区域
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -10,8 +10,8 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_hub_rail"
     android:orientation="vertical"
-    android:paddingHorizontal="2dp"
-    android:paddingVertical="2dp">
+    android:paddingHorizontal="1dp"
+    android:paddingVertical="1dp">
 
     <LinearLayout
         android:id="@+id/btn_hub_action"
