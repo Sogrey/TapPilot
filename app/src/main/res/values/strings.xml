@@ -98,4 +98,20 @@
     <string name="hub_collapse">收起</string>
     <string name="hub_no_service">无障碍服务未连接</string>
     <string name="hub_no_script">脚本不存在或无点位</string>
+
+    <!-- D4-2 控制条 8 格 -->
+    <string name="hub_add">添加</string>
+    <string name="hub_show">显示</string>
+    <string name="hub_flow">流程</string>
+    <string name="hub_settings">设置</string>
+    <string name="hub_save">保存</string>
+    <string name="hub_close">关闭</string>
+    <string name="hub_long_press_hint">长按展开控制条</string>
+    <string name="hub_wip_add">「添加」面板将在 D4-3 接入，当前请在应用内编辑页添加事件</string>
+    <string name="hub_wip_show">「显示」标记层将在 D4-4 接入</string>
+    <string name="hub_marker_on">事件标记：开（标记层 D4-4 接入）</string>
+    <string name="hub_marker_off">事件标记：关（标记层 D4-4 接入）</string>
+    <string name="hub_wip_flow">「流程列表」面板将在 D4-3 接入</string>
+    <string name="hub_wip_settings">「设置」面板将在 D4-5 接入</string>
+    <string name="hub_wip_save">「保存」将在 D4-5 接入</string>
 </resources>

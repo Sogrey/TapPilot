@@ -3,29 +3,33 @@ package top.sogrey.tappilot.overlay
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.math.abs
 import top.sogrey.tappilot.R
-import top.sogrey.tappilot.data.Repos
 import top.sogrey.tappilot.data.model.TapScript
 import top.sogrey.tappilot.service.RunState
 import top.sogrey.tappilot.service.TapPilotService
 
 /**
- * 悬浮控制器（贴边窄条形态，参考同类项目侧边控制栏）。
+ * 悬浮控制器（贴右边缘单列窄条，参考同类项目侧边控制栏）。
+ *
+ * 展开态 8 格（用户规格）：运行/停止（共用一格，按状态切换）、添加、显示、流程列表、设置、保存、关闭、收起。
+ * 收起态只有一格运行/停止。
  *
  * 交互语义（用户规格）：
- * - 收起态：只有一个「运行」按钮；点击开始运行并切换为「停止」；点「停止」停止执行，
- *   保持收起（因为收起是用户手动选择的，不再自动展开）。
- * - 展开态点「运行」→ 开始运行并自动收起；运行结束 → 若用户未曾手动收起则自动展开。
- * - 用户点「收起」后，此后运行结束不再自动展开，直到用户再次手动展开。
+ * - 收起是用户手动选择的形态：收起后点运行→变停止，点停止后保持收起，不自动展开；
+ * - 长按收起态 → 展开；
+ * - 展开态点「运行」→ 开始运行并自动收起；运行结束若用户未手动收起过则自动展开；
+ * - 「关闭」= 停止运行 + 收起控制条。
  */
 class FloatHubController private constructor(context: Context) {
 
@@ -37,6 +41,8 @@ class FloatHubController private constructor(context: Context) {
     private var expanded = false            // 当前 rail 是展开态？
     private var userCollapsed = false       // 用户手动收起过（决定停止后是否自动展开）
     private var lastScript: TapScript? = null // 收起态「运行」按钮要重跑的脚本
+    private var lastY = -1                  // 记住拖动后的纵向位置，展开/收起切换不跳位
+    private var markerVisible = false       // 「显示」开关状态（D4-4 接入标记层后生效）
 
     private val stateListener: (RunState) -> Unit = { state ->
         rail?.post { onRunnerStateChanged(state) }
@@ -82,10 +88,8 @@ class FloatHubController private constructor(context: Context) {
             }
             RunState.IDLE, RunState.STOPPED -> {
                 // 结束：用户手动收起过 → 保持收起；否则回到展开态
-                if (!userCollapsed && expanded) {
-                    // 已经是展开态
-                } else if (!userCollapsed) {
-                    addRail(expandedState = true)
+                if (!userCollapsed) {
+                    if (!expanded) addRail(expandedState = true) else refreshRunAction(state)
                 } else {
                     refreshRunAction(RunState.IDLE)
                 }
@@ -93,37 +97,28 @@ class FloatHubController private constructor(context: Context) {
         }
     }
 
-    /** 收起态唯一按钮：idle→运行图标；running→停止图标；paused→停止图标。 */
+    /** 运行/停止共用格：idle→运行图标；running/paused→停止图标（收起态与展开态同步刷新）。 */
     private fun refreshRunAction(state: RunState) {
         val r = rail ?: return
-        val isCollapsed = !expanded
         val running = state == RunState.RUNNING || state == RunState.PAUSED
-        if (isCollapsed) {
-            r.findViewById<ImageView>(R.id.img_collapsed_action)?.setImageResource(
-                if (running) R.drawable.ic_stop else R.drawable.ic_play
-            )
-            r.findViewById<ImageView>(R.id.img_collapsed_action)?.setColorFilter(
-                appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon)
-            )
-            r.findViewById<TextView>(R.id.text_collapsed_action)?.setText(
-                if (running) R.string.hub_stop else R.string.hub_run
-            )
-            r.findViewById<TextView>(R.id.text_collapsed_action)?.setTextColor(
-                appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon)
-            )
+        if (expanded) {
+            r.findViewById<ImageView>(R.id.img_hub_action)?.apply {
+                setImageResource(if (running) R.drawable.ic_stop else R.drawable.ic_play)
+                setColorFilter(appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon))
+            }
+            r.findViewById<TextView>(R.id.text_hub_action)?.apply {
+                setText(if (running) R.string.hub_stop else R.string.hub_run)
+                setTextColor(appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon))
+            }
         } else {
-            r.findViewById<ImageView>(R.id.img_hub_run)?.setImageResource(
-                if (running) R.drawable.ic_stop else R.drawable.ic_play
-            )
-            r.findViewById<ImageView>(R.id.img_hub_run)?.setColorFilter(
-                appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon)
-            )
-            r.findViewById<TextView>(R.id.text_collapsed_action) // expanded 布局运行按钮无独立文本变化
-            // 暂停/继续
-            val paused = state == RunState.PAUSED
-            r.findViewById<ImageView>(R.id.img_hub_pause)?.setImageResource(
-                if (paused) R.drawable.ic_play else R.drawable.ic_pause
-            )
+            r.findViewById<ImageView>(R.id.img_collapsed_action)?.apply {
+                setImageResource(if (running) R.drawable.ic_stop else R.drawable.ic_play)
+                setColorFilter(appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon))
+            }
+            r.findViewById<TextView>(R.id.text_collapsed_action)?.apply {
+                setText(if (running) R.string.hub_stop else R.string.hub_run)
+                setTextColor(appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon))
+            }
         }
     }
 
@@ -149,7 +144,7 @@ class FloatHubController private constructor(context: Context) {
         ).apply {
             gravity = Gravity.TOP or Gravity.END   // 贴右边缘
             x = 0                                   // END 贴边
-            y = (realMetrics().heightPixels * 0.30f).toInt()
+            y = if (lastY >= 0) lastY else (realMetrics().heightPixels * 0.30f).toInt()
         }
 
         when (expandedState) {
@@ -157,7 +152,8 @@ class FloatHubController private constructor(context: Context) {
             false -> bindCollapsed(view)
         }
 
-        attachDrag(view) { dx, dy -> moveView(railLp, view, dx, dy) }
+        // 收起态：长按展开（用户规格）
+        installTouch(view) { if (!expandedState) expandByUser() }
 
         rail = view
         railLp = lp
@@ -168,45 +164,42 @@ class FloatHubController private constructor(context: Context) {
     }
 
     private fun bindCollapsed(view: View) {
-        view.setOnClickListener { onCollapsedAction() }
+        view.setOnClickListener { onRunAction() }
     }
 
+    /** 展开态 8 格点击绑定。 */
     private fun bindExpanded(view: View) {
-        view.findViewById<View>(R.id.img_hub_run)?.setOnClickListener { onRunAction() }
-        view.findViewById<View>(R.id.img_hub_pause)?.setOnClickListener {
-            val runner = TapPilotService.instance?.scriptRunner
-            when (runner?.state()) {
-                RunState.RUNNING -> runner.pause()
-                RunState.PAUSED -> runner.resume()
-                else -> Unit
-            }
-        }
-        view.findViewById<View>(R.id.img_hub_stop)?.setOnClickListener {
-            TapPilotService.instance?.scriptRunner?.stop()
-        }
-        view.findViewById<View>(R.id.img_hub_collapse)?.setOnClickListener {
+        view.findViewById<View>(R.id.btn_hub_action)?.setOnClickListener { onRunAction() }
+        view.findViewById<View>(R.id.btn_hub_add)?.setOnClickListener { wip(R.string.hub_wip_add) }
+        view.findViewById<View>(R.id.btn_hub_show)?.setOnClickListener { onToggleMarkers() }
+        view.findViewById<View>(R.id.btn_hub_flow)?.setOnClickListener { wip(R.string.hub_wip_flow) }
+        view.findViewById<View>(R.id.btn_hub_settings)?.setOnClickListener { wip(R.string.hub_wip_settings) }
+        view.findViewById<View>(R.id.btn_hub_save)?.setOnClickListener { wip(R.string.hub_wip_save) }
+        view.findViewById<View>(R.id.btn_hub_close)?.setOnClickListener { onCloseAction() }
+        view.findViewById<View>(R.id.btn_hub_collapse)?.setOnClickListener {
             userCollapsed = true
             addRail(expandedState = false)
         }
     }
 
-    /** 收起态唯一动作：idle→启动上次脚本；running/paused→停止。 */
-    private fun onCollapsedAction() {
-        val runner = TapPilotService.instance?.scriptRunner
-        if (runner == null) {
-            Toast.makeText(appContext, R.string.hub_no_service, Toast.LENGTH_SHORT).show()
-            return
-        }
-        when (runner.state()) {
-            RunState.RUNNING, RunState.PAUSED -> {
-                runner.stop()
-                // 用户规格：手动收起后停止不再自动展开
-            }
-            else -> startLastScript(runner)
-        }
+    /** 「显示」：事件位置标记层显隐（标记层 D4-4 接入，当前先提示开关状态）。 */
+    private fun onToggleMarkers() {
+        markerVisible = !markerVisible
+        wip(if (markerVisible) R.string.hub_marker_on else R.string.hub_marker_off)
     }
 
-    /** 展开态「运行」：启动脚本；运行中则等同停止。 */
+    /** 「关闭」：停止运行并收起控制条（用户规格：关闭脚本 + 关闭控制条）。 */
+    private fun onCloseAction() {
+        TapPilotService.instance?.scriptRunner?.stop()
+        hide()
+    }
+
+    private fun expandByUser() {
+        userCollapsed = false
+        addRail(expandedState = true)
+    }
+
+    /** 运行/停止共用动作：运行中→停止；否则→启动记录的脚本。 */
     private fun onRunAction() {
         val runner = TapPilotService.instance?.scriptRunner
         if (runner == null) {
@@ -229,39 +222,64 @@ class FloatHubController private constructor(context: Context) {
         // 状态监听里会自动收起
     }
 
-    private fun moveView(lp: WindowManager.LayoutParams?, view: View, dx: Int, dy: Int) {
-        if (lp == null) return
+    private fun wip(resId: Int) {
+        Toast.makeText(appContext, resId, Toast.LENGTH_SHORT).show()
+    }
+
+    /** 仅纵向拖动，x 固定贴右缘；记住位置供展开/收起切换复用。 */
+    private fun moveRail(view: View, dy: Int) {
+        val lp = railLp ?: return
         val dm = realMetrics()
-        lp.y = (lp.y + dy).coerceIn(0, dm.heightPixels - view.height)
-        lp.x = (lp.x - dx).coerceIn(0, dm.widthPixels - view.width) // END 布局：x 为距右缘距离
+        lp.y = (lp.y + dy).coerceIn(0, (dm.heightPixels - view.height).coerceAtLeast(0))
+        lastY = lp.y
         wm.updateViewLayout(view, lp)
     }
 
-    /** 通用拖拽（贴边条默认不可拖出边缘区，仅纵向） + 单击判定。 */
+    /**
+     * 统一的触摸处理：拖动纵向移动 + 单击派发 + 长按回调。
+     *
+     * 展开态每个格子都 clickable，会吃掉父容器的触摸事件，所以必须给「根视图 + 直接子项」都挂上，
+     * 否则从按钮上按下就拖不动。
+     */
     @SuppressLint("ClickableViewAccessibility")
-    private fun attachDrag(view: View, onMove: (Int, Int) -> Unit) {
+    private fun installTouch(root: View, onLongPress: (() -> Unit)?) {
+        val targets = mutableListOf(root)
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) targets.add(root.getChildAt(i))
+        }
+        targets.forEach { installTouchOn(it, onLongPress) }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun installTouchOn(view: View, onLongPress: (() -> Unit)?) {
         var lastY = 0f
         var downY = 0f
+        var downAt = 0L
         var moved = false
         val slop = dp(8f)
         view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     lastY = event.rawY.also { downY = it }
+                    downAt = SystemClock.elapsedRealtime()
                     moved = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dy = (event.rawY - lastY).toInt()
-                    val dx = (event.rawX - 0f).toInt()
                     lastY = event.rawY
                     if (abs(event.rawY - downY) > slop) moved = true
-                    if (moved) onMove(dx, dy)
+                    if (moved) rail?.let { moveRail(it, dy) }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (event.actionMasked == MotionEvent.ACTION_UP && !moved && v.isClickable) {
-                        view.performClick()
+                    if (event.actionMasked == MotionEvent.ACTION_UP && !moved) {
+                        val held = SystemClock.elapsedRealtime() - downAt
+                        if (onLongPress != null && held >= LONG_PRESS_MS) {
+                            onLongPress.invoke()
+                        } else if (v.isClickable) {
+                            v.performClick()
+                        }
                     }
                     true
                 }
@@ -286,6 +304,8 @@ class FloatHubController private constructor(context: Context) {
     private fun dp(v: Float): Float = v * appContext.resources.displayMetrics.density
 
     companion object {
+        private const val LONG_PRESS_MS = 450L
+
         @Volatile
         private var instance: FloatHubController? = null
 
