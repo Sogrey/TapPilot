@@ -8,7 +8,7 @@
 
 ## 1. 项目定位
 
-自用、零广告、零联网、零时长墙的 Android 自动点击器。复刻自"万能自动点击器连点器 4.7.0"（该包广告与核心执行层均被渠道阉割，属从零实现）。包名 `top.sogrey.tappilot`。
+自用、零广告、零联网、零时长墙的 Android 自动点击器。悬浮层交互参考同类应用的设计（证据见 docs/overlay-reference.md），核心执行层从零实现。包名 `top.sogrey.tappilot`。
 
 - 一句话：**TapPilot——无广告、无联网、无时长墙的 Android 自动点击器。**
 - 技术向：基于 AccessibilityService `dispatchGesture` 与 WindowManager 悬浮窗实现的本地化自动点击工具，支持多点序列、随机偏移防检测与脚本导入导出。
