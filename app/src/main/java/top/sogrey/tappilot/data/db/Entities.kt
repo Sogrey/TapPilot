@@ -1,9 +1,11 @@
 package top.sogrey.tappilot.data.db
 
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.Relation
 
 /**
  * 脚本实体（对应设计文档 4.1 ScriptEntity）。
@@ -46,8 +48,9 @@ data class PointEntity(
     val delayMs: Long,
 )
 
-/** 脚本 + 点位的聚合查询结果。 */
+/** 脚本 + 点位的聚合查询结果（Room @Relation 装配，一次查询带出点位）。 */
 data class ScriptWithPoints(
-    val script: ScriptEntity,
+    @Embedded val script: ScriptEntity,
+    @Relation(parentColumn = "id", entityColumn = "scriptId")
     val points: List<PointEntity>,
 )
