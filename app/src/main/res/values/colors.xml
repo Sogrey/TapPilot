@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <!-- 权限状态：橄榄绿=已开启，赭橙=未开启 -->
+    <color name="perm_ok">#5B6B4A</color>
+    <color name="perm_warn">#B0642A</color>
+</resources>

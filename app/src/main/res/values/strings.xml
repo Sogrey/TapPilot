@@ -1,0 +1,69 @@
+<resources>
+    <string name="app_name">TapPilot</string>
+    <string name="action_settings">设置</string>
+    <!-- Strings used for fragments for navigation -->
+    <string name="first_fragment_label">首页</string>
+    <string name="second_fragment_label">脚本编辑</string>
+
+    <!-- TapPilot 首页 -->
+    <string name="home_title">TapPilot</string>
+    <string name="home_subtitle">无广告 · 无联网 · 无时长墙</string>
+    <string name="perm_accessibility">无障碍服务</string>
+    <string name="perm_overlay">悬浮窗权限</string>
+    <string name="perm_granted">已开启</string>
+    <string name="perm_denied">未开启，点此前往设置</string>
+    <string name="perm_denied_short">未开启</string>
+    <string name="perm_state_fmt">%1$s · %2$s</string>
+    <string name="fab_new_script">新建脚本</string>
+    <string name="home_placeholder">脚本功能将在 D2 落地：新建脚本 / 选点 / 循环点击</string>
+    <string name="fab_hint">D2 落地：新建脚本</string>
+    <string name="acc_service_label">TapPilot 手势服务</string>
+    <string name="acc_description">TapPilot 需要无障碍权限来模拟点击手势。本应用不读取任何屏幕内容，只在您启动脚本时下发手势。</string>
+
+    <!-- D1 手势自检 -->
+    <string name="selftest_title">手势自检</string>
+    <string name="selftest_desc">点击开始后应用退到后台，1.5 秒后在屏幕中下位置连点 5 次（间隔 0.6 秒）。可用于验证无障碍手势链路，例如在拨号键盘上点出数字。</string>
+    <string name="selftest_start">开始自检</string>
+    <string name="selftest_no_service">无障碍服务未连接，请先开启</string>
+    <string name="selftest_started">1.5 秒后开始测试点击…</string>
+    <string name="selftest_runner_busy">已有脚本在运行</string>
+
+    <!-- D2 脚本列表 -->
+    <string name="home_list_title">我的脚本</string>
+    <string name="home_empty">还没有脚本。点右下角 + 新建一个。</string>
+    <string name="script_loop_count">循环 %1$d 次</string>
+    <string name="script_loop_infinite">无限循环</string>
+    <string name="script_summary">%1$d 个点位 · %2$s · 间隔 %3$d ms</string>
+    <string name="script_start">启动</string>
+    <string name="script_delete">删除</string>
+    <string name="script_delete_title">删除脚本</string>
+    <string name="script_delete_msg">确定删除「%1$s」？此操作不可撤销。</string>
+    <string name="script_deleted">已删除「%1$s」</string>
+    <string name="script_created">已新建「%1$s」，点击卡片去选点</string>
+    <string name="script_default_name">脚本 %1$d</string>
+    <string name="script_no_points">该脚本还没有点位，先添加点位再启动</string>
+    <string name="script_edit_wip">编辑页将在 D2-3 落地</string>
+    <string name="script_running">「%1$s」开始运行</string>
+    <string name="cancel">取消</string>
+    <string name="delete">删除</string>
+
+    <!-- D2-3 编辑页 -->
+    <string name="edit_name_hint">脚本名称</string>
+    <string name="edit_loop_mode">循环模式</string>
+    <string name="loop_single">单点循环</string>
+    <string name="loop_sequence">序列循环</string>
+    <string name="loop_infinite">无限循环</string>
+    <string name="edit_loop_count">循环次数（无限模式忽略）</string>
+    <string name="edit_interval">全局间隔 ms</string>
+    <string name="edit_press">单次按压时长 ms</string>
+    <string name="edit_jitter_radius">随机偏移半径 px</string>
+    <string name="edit_jitter_interval">间隔抖动 ms</string>
+    <string name="edit_points">点位</string>
+    <string name="edit_points_empty">暂无点位。D3 会提供悬浮窗选点；当前可用下方按钮临时取屏幕中心点。</string>
+    <string name="edit_point_line">%1$d. (%2$.1f, %3$.1f) 延时 %4$dms</string>
+    <string name="edit_add_center">添加屏幕中心点（临时选点）</string>
+    <string name="edit_point_added">已添加中心点，保存后生效</string>
+    <string name="edit_save">保存</string>
+    <string name="edit_saved">已保存</string>
+    <string name="edit_load_failed">脚本不存在或已删除</string>
+</resources>
