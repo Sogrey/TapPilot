@@ -67,6 +67,26 @@
     <string name="edit_saved">已保存</string>
     <string name="edit_load_failed">脚本不存在或已删除</string>
 
+    <!-- D3-4 事件配置 -->
+    <string name="edit_events_title">事件列表（按顺序执行）</string>
+    <string name="edit_events_empty">暂无事件。点下方「添加事件」创建。\nD3-4 临时支持手动输入坐标，D3-5 接入准星选点。</string>
+    <string name="edit_add_event">添加事件</string>
+    <string name="edit_event_move_up">上移</string>
+    <string name="edit_event_move_down">下移</string>
+    <string name="edit_event_delete">删除</string>
+    <string name="dlg_pick_type_title">选择事件类型</string>
+    <string name="dlg_event_title_new">新增事件</string>
+    <string name="dlg_event_title_edit">编辑事件 %1$d</string>
+    <string name="field_x">X 坐标</string>
+    <string name="field_y">Y 坐标</string>
+    <string name="field_x2">终点 X</string>
+    <string name="field_y2">终点 Y</string>
+    <string name="field_press_ms">按压时长 ms</string>
+    <string name="field_swipe_ms">滑动时长 ms</string>
+    <string name="field_delay_ms">执行后延时 ms</string>
+    <string name="field_type">类型</string>
+    <string name="confirm">确定</string>
+
     <!-- D3 悬浮控制 -->
     <string name="hub_title_running">TapPilot 运行中</string>
     <string name="hub_title_idle">TapPilot</string>
