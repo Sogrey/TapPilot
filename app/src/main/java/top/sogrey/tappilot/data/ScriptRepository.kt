@@ -16,29 +16,45 @@ import top.sogrey.tappilot.data.model.TapScript
  */
 class ScriptRepository(private val dao: ScriptDao) {
 
+    /** 列表观察：只带实体字段（点位数量需要时再查，避免列表 N+1）。 */
     fun observeScripts(): Flow<List<TapScript>> =
         dao.observeAll().map { list -> list.map { it.toModel() } }
 
+    suspend fun count(): Int = dao.countScripts()
+
+    suspend fun pointCount(scriptId: Long): Int = dao.countPoints(scriptId)
+
     suspend fun getScript(id: Long): TapScript? {
         val swp = dao.getWithPoints(id) ?: return null
-        return swp.script.toModel(points = swp.points.sortedBy { it.order }
-            .map { TapPoint(order = it.order, x = it.x, y = it.y, delayMs = it.delayMs) })
+        return swp.script.toModel(
+            points = swp.points.sortedBy { it.order }
+                .mapIndexed { index, p -> TapPoint(order = index, x = p.x, y = p.y, delayMs = p.delayMs) }
+        )
     }
 
     /** 新建：返回新 id。 */
     suspend fun create(script: TapScript): Long {
         val now = System.currentTimeMillis()
-        return dao.insertScript(script.toEntity(now, now))
+        val id = dao.insertScript(script.toEntity(now, now))
+        if (script.points.isNotEmpty()) {
+            dao.insertPoints(script.points.mapIndexed { index, p ->
+                PointEntity(scriptId = id, order = index, x = p.x, y = p.y, delayMs = p.delayMs)
+            })
+        }
+        return id
     }
 
-    /** 更新脚本参数与点位（全量替换）。 */
-    suspend fun update(id: Long, script: TapScript) {
-        val old = dao.getById(id) ?: return
-        dao.updateScript(script.toEntity(old.createdAt, System.currentTimeMillis()).copy(id = id))
-        dao.clearPoints(id)
-        dao.insertPoints(script.points.mapIndexed { index, p ->
-            PointEntity(scriptId = id, order = index, x = p.x, y = p.y, delayMs = p.delayMs)
-        })
+    /** 更新脚本参数与点位（点位全量替换）。 */
+    suspend fun update(script: TapScript) {
+        if (script.id == 0L) return
+        val old = dao.getById(script.id) ?: return
+        dao.updateScript(script.toEntity(old.createdAt, System.currentTimeMillis()).copy(id = script.id))
+        dao.clearPoints(script.id)
+        if (script.points.isNotEmpty()) {
+            dao.insertPoints(script.points.mapIndexed { index, p ->
+                PointEntity(scriptId = script.id, order = index, x = p.x, y = p.y, delayMs = p.delayMs)
+            })
+        }
     }
 
     suspend fun delete(id: Long) {
@@ -46,6 +62,7 @@ class ScriptRepository(private val dao: ScriptDao) {
     }
 
     private fun ScriptEntity.toModel(points: List<TapPoint> = emptyList()) = TapScript(
+        id = id,
         name = name,
         loopMode = runCatching { LoopMode.valueOf(loopMode) }.getOrDefault(LoopMode.SINGLE),
         loopCount = loopCount,

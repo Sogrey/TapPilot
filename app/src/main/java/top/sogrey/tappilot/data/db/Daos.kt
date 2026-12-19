@@ -39,6 +39,9 @@ interface ScriptDao {
 
     @Query("SELECT COUNT(*) FROM points WHERE scriptId = :scriptId")
     suspend fun countPoints(scriptId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM scripts")
+    suspend fun countScripts(): Int
 }
 
 @Dao

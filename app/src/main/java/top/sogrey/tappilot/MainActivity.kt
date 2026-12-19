@@ -6,6 +6,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.findNavController
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.AppBarConfiguration
@@ -13,6 +14,9 @@ import androidx.navigation.ui.navigateUp
 import androidx.navigation.ui.setupActionBarWithNavController
 import android.view.Menu
 import android.view.MenuItem
+import kotlinx.coroutines.launch
+import top.sogrey.tappilot.data.Repos
+import top.sogrey.tappilot.data.model.TapScript
 import top.sogrey.tappilot.databinding.ActivityMainBinding
 
 class MainActivity : AppCompatActivity() {
@@ -42,8 +46,14 @@ class MainActivity : AppCompatActivity() {
         setupActionBarWithNavController(navController, appBarConfiguration)
 
         binding.fab.setOnClickListener { view ->
-            Snackbar.make(view, R.string.fab_hint, Snackbar.LENGTH_LONG)
-                .setAnchorView(R.id.fab).show()
+            // FAB：新建一个空白脚本，列表由 Room Flow 自动刷新
+            lifecycleScope.launch {
+                val repo = Repos.repository(this@MainActivity)
+                val name = getString(R.string.script_default_name, repo.count() + 1)
+                repo.create(TapScript(name = name))
+                Snackbar.make(view, getString(R.string.script_created, name), Snackbar.LENGTH_LONG)
+                    .setAnchorView(R.id.fab).show()
+            }
         }
     }
 

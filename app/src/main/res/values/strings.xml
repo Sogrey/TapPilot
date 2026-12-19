@@ -12,6 +12,9 @@
     <string name="perm_overlay">悬浮窗权限</string>
     <string name="perm_granted">已开启</string>
     <string name="perm_denied">未开启，点此前往设置</string>
+    <string name="perm_denied_short">未开启</string>
+    <string name="perm_state_fmt">%1$s · %2$s</string>
+    <string name="fab_new_script">新建脚本</string>
     <string name="home_placeholder">脚本功能将在 D2 落地：新建脚本 / 选点 / 循环点击</string>
     <string name="fab_hint">D2 落地：新建脚本</string>
     <string name="acc_service_label">TapPilot 手势服务</string>
@@ -24,4 +27,23 @@
     <string name="selftest_no_service">无障碍服务未连接，请先开启</string>
     <string name="selftest_started">1.5 秒后开始测试点击…</string>
     <string name="selftest_runner_busy">已有脚本在运行</string>
+
+    <!-- D2 脚本列表 -->
+    <string name="home_list_title">我的脚本</string>
+    <string name="home_empty">还没有脚本。点右下角 + 新建一个。</string>
+    <string name="script_loop_count">循环 %1$d 次</string>
+    <string name="script_loop_infinite">无限循环</string>
+    <string name="script_summary">%1$d 个点位 · %2$s · 间隔 %3$d ms</string>
+    <string name="script_start">启动</string>
+    <string name="script_delete">删除</string>
+    <string name="script_delete_title">删除脚本</string>
+    <string name="script_delete_msg">确定删除「%1$s」？此操作不可撤销。</string>
+    <string name="script_deleted">已删除「%1$s」</string>
+    <string name="script_created">已新建「%1$s」，点击卡片去选点</string>
+    <string name="script_default_name">脚本 %1$d</string>
+    <string name="script_no_points">该脚本还没有点位，先添加点位再启动</string>
+    <string name="script_edit_wip">编辑页将在 D2-3 落地</string>
+    <string name="script_running">「%1$s」开始运行</string>
+    <string name="cancel">取消</string>
+    <string name="delete">删除</string>
 </resources>

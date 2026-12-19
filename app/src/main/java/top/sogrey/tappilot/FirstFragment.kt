@@ -6,30 +6,38 @@ import android.os.Looper
 import android.util.DisplayMetrics
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import kotlinx.coroutines.launch
+import top.sogrey.tappilot.data.Repos
+import top.sogrey.tappilot.data.ScriptRepository
 import top.sogrey.tappilot.data.model.LoopMode
 import top.sogrey.tappilot.data.model.TapPoint
 import top.sogrey.tappilot.data.model.TapScript
 import top.sogrey.tappilot.databinding.FragmentFirstBinding
 import top.sogrey.tappilot.permissions.Permissions
 import top.sogrey.tappilot.service.TapPilotService
+import top.sogrey.tappilot.ui.ScriptListAdapter
 
 /**
- * 首页：权限状态区 + 手势自检 + 功能占位。
- * 脚本列表在 D2 落地（见设计文档 3.2）。
+ * 首页：权限状态 + 脚本列表 + 手势自检。
+ * 列表数据来自 Room，Flow 驱动刷新。
  */
 class FirstFragment : Fragment() {
 
     private var _binding: FragmentFirstBinding? = null
-
-    // This property is only valid between onCreateView and
-    // onDestroyView.
     private val binding get() = _binding!!
 
+    private lateinit var repo: ScriptRepository
+    private lateinit var adapter: ScriptListAdapter
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreateView(
@@ -42,19 +50,81 @@ class FirstFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        binding.cardAccessibility.setOnClickListener {
-            Permissions.openAccessibilitySettings(requireContext())
-        }
-        binding.cardOverlay.setOnClickListener {
-            Permissions.openOverlaySettings(requireContext())
-        }
+        repo = Repos.repository(requireContext())
+
+        adapter = ScriptListAdapter(
+            onStart = ::startScript,
+            onEdit = {
+                Toast.makeText(requireContext(), R.string.script_edit_wip, Toast.LENGTH_SHORT).show()
+            },
+            onDelete = ::confirmDelete,
+        )
+        binding.recyclerScripts.layoutManager = LinearLayoutManager(requireContext())
+        binding.recyclerScripts.adapter = adapter
+
+        binding.textAccState.setOnClickListener { Permissions.openAccessibilitySettings(requireContext()) }
+        binding.textOverlayState.setOnClickListener { Permissions.openOverlaySettings(requireContext()) }
         binding.btnSelftest.setOnClickListener { startSelfTest() }
+
+        observeScripts()
+    }
+
+    private fun observeScripts() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                repo.observeScripts().collect { scripts ->
+                    adapter.submitList(scripts)
+                    binding.textEmpty.visibility = if (scripts.isEmpty()) View.VISIBLE else View.GONE
+                    scripts.forEach { script ->
+                        launch { adapter.setPointCount(script.id, repo.pointCount(script.id)) }
+                    }
+                }
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        // 用户可能刚在系统设置里开启权限，回到前台时刷新
         refreshPermissionState()
+    }
+
+    private fun startScript(script: TapScript) {
+        val service = TapPilotService.instance
+        if (service == null) {
+            Toast.makeText(requireContext(), R.string.selftest_no_service, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (service.scriptRunner.isRunning) {
+            Toast.makeText(requireContext(), R.string.selftest_runner_busy, Toast.LENGTH_SHORT).show()
+            return
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val full = repo.getScript(script.id)
+            if (full == null || full.points.isEmpty()) {
+                Toast.makeText(requireContext(), R.string.script_no_points, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            service.scriptRunner.start(full)
+            Toast.makeText(requireContext(), getString(R.string.script_running, full.name), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun confirmDelete(script: TapScript) {
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.script_delete_title)
+            .setMessage(getString(R.string.script_delete_msg, script.name))
+            .setPositiveButton(R.string.delete) { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    repo.delete(script.id)
+                    Toast.makeText(
+                        requireContext(),
+                        getString(R.string.script_deleted, script.name),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     /** D1 最小闭环：ScriptRunner → GesturePlayer → dispatchGesture 全链路自检。 */
@@ -71,10 +141,8 @@ class FirstFragment : Fragment() {
 
         Toast.makeText(requireContext(), R.string.selftest_started, Toast.LENGTH_SHORT).show()
 
-        // 退到后台露出被测界面（如计算器），随后在屏幕中下位置连点 5 次
         requireActivity().moveTaskToBack(true)
         mainHandler.postDelayed({
-            @Suppress("DEPRECATION")
             val dm = DisplayMetrics()
             @Suppress("DEPRECATION")
             requireActivity().windowManager.defaultDisplay.getRealMetrics(dm)
@@ -98,19 +166,23 @@ class FirstFragment : Fragment() {
 
         val accGranted = Permissions.isAccessibilityServiceEnabled(ctx)
         binding.textAccState.setStatus(
-            accGranted,
-            if (accGranted) R.string.perm_granted else R.string.perm_denied
+            labelRes = R.string.perm_accessibility,
+            granted = accGranted,
         )
 
         val overlayGranted = Permissions.canDrawOverlays(ctx)
         binding.textOverlayState.setStatus(
-            overlayGranted,
-            if (overlayGranted) R.string.perm_granted else R.string.perm_denied
+            labelRes = R.string.perm_overlay,
+            granted = overlayGranted,
         )
     }
 
-    private fun TextView.setStatus(granted: Boolean, textRes: Int) {
-        text = getString(textRes)
+    private fun TextView.setStatus(labelRes: Int, granted: Boolean) {
+        text = getString(
+            R.string.perm_state_fmt,
+            getString(labelRes),
+            getString(if (granted) R.string.perm_granted else R.string.perm_denied_short),
+        )
         setTextColor(
             ContextCompat.getColor(
                 context,

@@ -15,8 +15,9 @@ data class TapPoint(
     val delayMs: Long, // 前一点到此点的延时
 )
 
-/** 脚本聚合根。D2 接 Room 后映射为 ScriptEntity + PointEntity。 */
+/** 脚本聚合根。id=0 表示尚未落库。 */
 data class TapScript(
+    val id: Long = 0,
     val name: String,
     val loopMode: LoopMode = LoopMode.SINGLE,
     val loopCount: Int = 1,
