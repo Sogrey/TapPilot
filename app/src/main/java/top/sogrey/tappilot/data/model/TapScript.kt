@@ -7,12 +7,22 @@ enum class LoopMode(val label: String) {
     INFINITE("无限循环"),
 }
 
-/** 一个点击点位（px 坐标，按启动时的实际分辨率记录）。 */
+/** 一个事件点位（px 坐标，按启动时的实际分辨率记录）。 */
 data class TapPoint(
     val order: Int,
     val x: Float,
     val y: Float,
-    val delayMs: Long, // 前一点到此点的延时
+    /** SWIPE 终点。 */
+    val x2: Float = 0f,
+    val y2: Float = 0f,
+    /** 事件类型，默认 CLICK（兼容旧数据）。 */
+    val type: ActionType = ActionType.CLICK,
+    /** 按压时长（CLICK 默认 50ms，LONG_PRESS 建议 500+）。 */
+    val pressMs: Long = 50L,
+    /** 滑动时长（SWIPE 专属）。 */
+    val swipeMs: Long = 300L,
+    /** 本事件执行完到下一事件的延时。 */
+    val delayMs: Long,
 )
 
 /** 脚本聚合根。id=0 表示尚未落库。 */
@@ -27,3 +37,12 @@ data class TapScript(
     val jitterIntervalMs: Long = 0,
     val points: List<TapPoint> = emptyList(),
 )
+
+/** TapPoint 的参数摘要（列表/悬浮显示用）。 */
+fun TapPoint.summary(): String = when (type) {
+    ActionType.CLICK -> "点击(${x.toInt()},${y.toInt()})"
+    ActionType.DOUBLE_CLICK -> "双击(${x.toInt()},${y.toInt()})"
+    ActionType.LONG_PRESS -> "长按(${x.toInt()},${y.toInt()}) ${pressMs}ms"
+    ActionType.SWIPE -> "滑动(${x.toInt()},${y.toInt()})→(${x2.toInt()},${y2.toInt()}) ${swipeMs}ms"
+    ActionType.DELAY -> "延时 ${delayMs}ms"
+}

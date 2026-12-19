@@ -24,9 +24,66 @@ class GesturePlayer(private val service: AccessibilityService) {
         dispatchTap(rx, ry, pressDuration, callback)
     }
 
+    /** 滑动：起点→终点的连续手势。 */
+    fun swipe(
+        x1: Float, y1: Float, x2: Float, y2: Float,
+        durationMs: Long = DEFAULT_SWIPE_MS,
+        jitterRadiusPx: Int = 0,
+        random: Random = Random.Default,
+        callback: ((completed: Boolean) -> Unit)? = null,
+    ) {
+        val rx1 = x1 + jitter(jitterRadiusPx, random)
+        val ry1 = y1 + jitter(jitterRadiusPx, random)
+        val rx2 = x2 + jitter(jitterRadiusPx, random)
+        val ry2 = y2 + jitter(jitterRadiusPx, random)
+        val path = Path().apply {
+            moveTo(rx1, ry1)
+            lineTo(rx2, ry2)
+        }
+        dispatchStroke(path, durationMs, callback)
+    }
+
+    /** 双击：单个 gesture 内两个 stroke（第二个按 startTime 偏移），避免回调线程 sleep。 */
+    fun doubleTap(
+        x: Float,
+        y: Float,
+        pressDuration: Long = DEFAULT_PRESS_MS,
+        gapMs: Long = DOUBLE_CLICK_GAP_MS,
+        jitterRadiusPx: Int = 0,
+        random: Random = Random.Default,
+        callback: ((completed: Boolean) -> Unit)? = null,
+    ) {
+        val rx = x + jitter(jitterRadiusPx, random)
+        val ry = y + jitter(jitterRadiusPx, random)
+        val p1 = Path().apply { moveTo(rx, ry) }
+        val p2 = Path().apply { moveTo(rx, ry) }
+        val stroke1 = GestureDescriptionFactory.stroke(p1, 0L, pressDuration.coerceAtLeast(1L))
+        val stroke2 = GestureDescriptionFactory.stroke(
+            p2, pressDuration + gapMs, pressDuration.coerceAtLeast(1L),
+        )
+        val gesture = GestureDescriptionFactory.build(listOf(stroke1, stroke2))
+        service.dispatchGesture(
+            gesture,
+            object : AccessibilityService.GestureResultCallback() {
+                override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                    callback?.invoke(true)
+                }
+
+                override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                    callback?.invoke(false)
+                }
+            },
+            null,
+        )
+    }
+
     private fun dispatchTap(x: Float, y: Float, pressDuration: Long, callback: ((Boolean) -> Unit)?) {
         val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescriptionFactory.stroke(path, 0L, pressDuration.coerceAtLeast(1L))
+        dispatchStroke(path, pressDuration, callback)
+    }
+
+    private fun dispatchStroke(path: Path, duration: Long, callback: ((Boolean) -> Unit)?) {
+        val stroke = GestureDescriptionFactory.stroke(path, 0L, duration.coerceAtLeast(1L))
         val gesture = GestureDescriptionFactory.build(listOf(stroke))
         service.dispatchGesture(
             gesture,
@@ -45,6 +102,9 @@ class GesturePlayer(private val service: AccessibilityService) {
 
     companion object {
         const val DEFAULT_PRESS_MS = 50L
+        const val DEFAULT_SWIPE_MS = 300L
+        const val LONG_PRESS_MS = 500L
+        const val DOUBLE_CLICK_GAP_MS = 80L // 双击两触间隔
 
         /** 均匀抖动：[-range, +range]，range <= 0 时不偏移。 */
         fun jitter(range: Int, random: Random = Random.Default): Float =

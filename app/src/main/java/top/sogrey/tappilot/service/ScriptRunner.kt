@@ -1,6 +1,8 @@
 package top.sogrey.tappilot.service
 
+import top.sogrey.tappilot.data.model.ActionType
 import top.sogrey.tappilot.data.model.LoopMode
+import top.sogrey.tappilot.data.model.TapPoint
 import top.sogrey.tappilot.data.model.TapScript
 import kotlin.random.Random
 
@@ -100,23 +102,60 @@ class ScriptRunner(
                 awaitIfPaused()
                 if (stopRequested) break@outer
 
-                val delay = (point.delayMs + jitterInterval(script)).coerceAtLeast(0)
+                if (point.type == ActionType.DELAY) {
+                    // DELAY 事件本身就是延时，不下发手势
+                    sleepInterruptibly(point.delayMs.coerceAtLeast(0))
+                    onEachTap?.invoke(index, point.x, point.y)
+                    continue
+                }
+
+                // 事件前延时沿用 delayMs 语义（前一点到此点的间隔；首事件不延时）
+                val preDelay = if (index == 0 && loop == 0) 0L else point.delayMs
+                val delay = (preDelay + jitterInterval(script)).coerceAtLeast(0)
                 sleepInterruptibly(delay)
                 awaitIfPaused()
                 if (stopRequested) break@outer
 
                 var gestureDone = false
-                player.tap(
-                    x = point.x,
-                    y = point.y,
-                    pressDuration = script.pressDurationMs,
-                    jitterRadiusPx = script.jitterRadiusPx,
-                    random = random,
-                ) { gestureDone = true }
-                // 等待手势回调，防堆积；超时兜底 500ms
-                waitUntil({ gestureDone || stopRequested }, timeoutMs = 500)
+                executePoint(script, point) { completed -> gestureDone = completed }
+                // 等待手势回调，防堆积；超时按按压/滑动时长兜底
+                waitUntil(
+                    { gestureDone || stopRequested },
+                    timeoutMs = point.pressMs + point.swipeMs + 1000,
+                )
                 onEachTap?.invoke(index, point.x, point.y)
             }
+        }
+    }
+
+    /** 按事件类型分发手势。 */
+    private fun executePoint(script: TapScript, point: TapPoint, onDone: (Boolean) -> Unit) {
+        when (point.type) {
+            ActionType.CLICK -> player.tap(
+                x = point.x, y = point.y,
+                pressDuration = point.pressMs,
+                jitterRadiusPx = script.jitterRadiusPx, random = random,
+                callback = onDone,
+            )
+            ActionType.DOUBLE_CLICK -> player.doubleTap(
+                x = point.x, y = point.y,
+                pressDuration = point.pressMs,
+                jitterRadiusPx = script.jitterRadiusPx, random = random,
+                callback = onDone,
+            )
+            ActionType.LONG_PRESS -> player.tap(
+                x = point.x, y = point.y,
+                pressDuration = point.pressMs.coerceAtLeast(GesturePlayer.LONG_PRESS_MS),
+                jitterRadiusPx = script.jitterRadiusPx, random = random,
+                callback = onDone,
+            )
+            ActionType.SWIPE -> player.swipe(
+                x1 = point.x, y1 = point.y, x2 = point.x2, y2 = point.y2,
+                durationMs = point.swipeMs,
+                jitterRadiusPx = script.jitterRadiusPx, random = random,
+                callback = onDone,
+            )
+            ActionType.DELAY -> onDone(true) // 已提前处理，理论不达
         }
     }
 

@@ -45,7 +45,16 @@ data class PointEntity(
     val order: Int,
     val x: Float,
     val y: Float,
+    /** SWIPE 终点坐标。 */
+    val x2: Float = 0f,
+    val y2: Float = 0f,
     val delayMs: Long,
+    /** 事件类型名（ActionType.name），null/未知视为 CLICK（兼容 v1 数据）。 */
+    val type: String? = null,
+    /** 按压时长（CLICK/LONG_PRESS）。 */
+    val pressMs: Long = 50L,
+    /** 滑动时长（SWIPE）。 */
+    val swipeMs: Long = 300L,
 )
 
 /** 脚本 + 点位的聚合查询结果（Room @Relation 装配，一次查询带出点位）。 */
