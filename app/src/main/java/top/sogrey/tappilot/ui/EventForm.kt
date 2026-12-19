@@ -35,6 +35,13 @@ class EventForm private constructor(
 
     init {
         val pad = (context.resources.displayMetrics.density * 20).toInt()
+        val density = context.resources.displayMetrics.density
+        fun sectionTitle(text: String) = android.widget.TextView(context).apply {
+            this.text = text
+            textSize = 12f
+            setTextColor(0xFF666666.toInt())
+            setPadding(0, (density * 10).toInt(), 0, (density * 4).toInt())
+        }
 
         // 类型选择：竖排（RadioGroup 横排不折行，9 项会溢出屏幕）
         typeGroup = RadioGroup(context).apply {
@@ -62,7 +69,9 @@ class EventForm private constructor(
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(pad, pad / 2, pad, 0)
+                addView(sectionTitle(context.getString(R.string.field_type_label)))
                 addView(typeGroup)
+                addView(sectionTitle(context.getString(R.string.field_param_label)))
                 addView(fieldContainer)
             })
         }
@@ -70,18 +79,23 @@ class EventForm private constructor(
 
     private fun rebuildFields(type: ActionType) {
         fieldContainer.removeAllViews()
-        fun addField(hintText: String, tag: String, value: String, pickable: Boolean = false, numeric: Boolean = true) {
-            val edit = android.widget.EditText(context).apply {
-                if (pickable) setHint(String.format("%s（长按选点）", hintText)) else setHint(hintText)
+        fun addField(labelText: String, unitText: String, tag: String, value: String, pickable: Boolean = false, numeric: Boolean = true) {
+            // Material Outlined 风格（v0.3.1 与悬浮设置面板统一）：XML item_form_outlined_field，
+            // 描边圆角框 + 浮动标签（标签带单位），与截取的设置面板视觉一致
+            val density = context.resources.displayMetrics.density
+            val layout = android.view.LayoutInflater.from(context)
+                .inflate(R.layout.item_form_outlined_field, fieldContainer, false) as com.google.android.material.textfield.TextInputLayout
+            layout.hint = if (unitText.isEmpty()) labelText else "$labelText $unitText"
+            val edit = (layout.findViewById<EditText>(R.id.edit_field))!!.apply {
                 setText(value)
                 this.tag = tag
                 if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
                 setSingleLine()
+                textSize = 15f
             }
-            fieldContainer.addView(
-                edit,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-            )
+            fieldContainer.addView(layout, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (density * 4).toInt(); bottomMargin = (density * 4).toInt()
+            })
             if (pickable) {
                 // 长按输入框 → 十字准星选点 → 按字段归属回填（起点或终点）
                 // 应用内对话框先退后台；overlay 场景（无 Activity）应用本已在目标界面，直接选
@@ -103,31 +117,31 @@ class EventForm private constructor(
 
         when (type) {
             ActionType.CLICK, ActionType.DOUBLE_CLICK, ActionType.LONG_PRESS -> {
-                addField(context.getString(R.string.field_x), Tags.X, start.x.toInt().toString(), pickable = true)
-                addField(context.getString(R.string.field_y), Tags.Y, start.y.toInt().toString(), pickable = true)
-                addField(context.getString(R.string.field_press_ms), Tags.PRESS, start.pressMs.toString())
+                addField(context.getString(R.string.field_x), "px", Tags.X, start.x.toInt().toString(), pickable = true)
+                addField(context.getString(R.string.field_y), "px", Tags.Y, start.y.toInt().toString(), pickable = true)
+                addField(context.getString(R.string.field_press_ms), "ms", Tags.PRESS, start.pressMs.toString())
             }
             ActionType.SWIPE, ActionType.AREA_CLICK -> {
                 // 滑动：起终点；区域点击：矩形对角点（两字段复用）
-                addField(context.getString(R.string.field_x), Tags.X, start.x.toInt().toString(), pickable = true)
-                addField(context.getString(R.string.field_y), Tags.Y, start.y.toInt().toString(), pickable = true)
-                addField(context.getString(R.string.field_x2), Tags.X2, start.x2.toInt().toString(), pickable = true)
-                addField(context.getString(R.string.field_y2), Tags.Y2, start.y2.toInt().toString(), pickable = true)
+                addField(context.getString(R.string.field_x), "px", Tags.X, start.x.toInt().toString(), pickable = true)
+                addField(context.getString(R.string.field_y), "px", Tags.Y, start.y.toInt().toString(), pickable = true)
+                addField(context.getString(R.string.field_x2), "px", Tags.X2, start.x2.toInt().toString(), pickable = true)
+                addField(context.getString(R.string.field_y2), "px", Tags.Y2, start.y2.toInt().toString(), pickable = true)
                 if (type == ActionType.SWIPE) {
-                    addField(context.getString(R.string.field_swipe_ms), Tags.SWIPE, start.swipeMs.toString())
+                    addField(context.getString(R.string.field_swipe_ms), "ms", Tags.SWIPE, start.swipeMs.toString())
                 } else {
-                    addField(context.getString(R.string.field_press_ms), Tags.PRESS, start.pressMs.toString())
+                    addField(context.getString(R.string.field_press_ms), "ms", Tags.PRESS, start.pressMs.toString())
                 }
             }
             ActionType.MULTI_CLICK -> {
-                addField(context.getString(R.string.field_x), Tags.X, start.x.toInt().toString(), pickable = true)
-                addField(context.getString(R.string.field_y), Tags.Y, start.y.toInt().toString(), pickable = true)
-                addField(context.getString(R.string.field_fingers), Tags.FINGERS, start.fingerCount.toString())
-                addField(context.getString(R.string.field_press_ms), Tags.PRESS, start.pressMs.toString())
+                addField(context.getString(R.string.field_x), "px", Tags.X, start.x.toInt().toString(), pickable = true)
+                addField(context.getString(R.string.field_y), "px", Tags.Y, start.y.toInt().toString(), pickable = true)
+                addField(context.getString(R.string.field_fingers), "2-5", Tags.FINGERS, start.fingerCount.toString())
+                addField(context.getString(R.string.field_press_ms), "ms", Tags.PRESS, start.pressMs.toString())
             }
             ActionType.DELAY, ActionType.BACK, ActionType.HOME -> Unit
         }
-        addField(context.getString(R.string.field_delay_ms), Tags.DELAY, start.delayMs.toString())
+        addField(context.getString(R.string.field_delay_ms), "ms", Tags.DELAY, start.delayMs.toString())
     }
 
     private fun fValue(tag: String, def: Float): Float =

@@ -48,6 +48,14 @@ class FloatHubController private constructor(context: Context) {
     private var lastY = -1                  // 记住拖动后的纵向位置，展开/收起切换不跳位
     private var markerVisible = false       // 「显示」开关：事件位置标记层
 
+    /**
+     * 运行中锁定（v0.3.1）：脚本自己的手势可能落在控制条坐标上，把面板点开、把状态切乱，
+     * 造成「点停止无效/失控」。运行中：除「运行/停止」一格外全部按钮禁用；
+     * 新一轮手势若命中 rail 区域则跳过（防自伤）。
+     */
+    @Volatile private var runningLocked = false
+    private var railBounds = android.graphics.Rect()  // 命中检测用（屏幕坐标系）
+
     /** 编辑会话脚本（流程面板/标记拖动改动后同步，运行与保存都用它当最新快照）。 */
     private var working: TapScript? = null
 
@@ -88,6 +96,7 @@ class FloatHubController private constructor(context: Context) {
     // ---- 状态响应 ----
 
     private fun onRunnerStateChanged(state: RunState) {
+        runningLocked = state == RunState.RUNNING || state == RunState.PAUSED
         when (state) {
             RunState.RUNNING, RunState.PAUSED -> {
                 // 运行中：确保收起（若在展开态启动，自动收起不算用户选择）
@@ -106,7 +115,33 @@ class FloatHubController private constructor(context: Context) {
                 }
             }
         }
+        applyRunningLock()
     }
+
+    /** 运行中锁定：除运行/停止格外全部禁用 + 记录 rail 命中区。 */
+    private fun applyRunningLock() {
+        val r = rail ?: return
+        val lock = runningLocked
+        if (expanded) {
+            listOf(R.id.btn_hub_add, R.id.btn_hub_show, R.id.btn_hub_flow,
+                R.id.btn_hub_settings, R.id.btn_hub_save, R.id.btn_hub_close, R.id.btn_hub_collapse).forEach { id ->
+                r.findViewById<View>(id)?.run { isEnabled = !lock; alpha = if (lock) 0.4f else 1f }
+            }
+        }
+        updateRailBounds()
+        top.sogrey.tappilot.service.GesturePlayer.selfHitGuard = if (lock) {{ x, y -> railBounds.contains(x.toInt(), y.toInt()) }} else null
+    }
+
+    /** rail 实时屏坐标。
+     *  注意必须布局完成后调用：addView 后立即 getLocationOnScreen 拿到的是空 rect
+     *  （v0.3.1 实测：selfHitGuard 因此从未拦截过任何手势，护栏形同虚设）。 */
+    private fun updateRailBounds() {
+        val r = rail ?: return
+        val loc = IntArray(2)
+        r.getLocationOnScreen(loc)
+        railBounds.set(loc[0], loc[1], loc[0] + r.width, loc[1] + r.height)
+    }
+
 
     /** 运行/停止共用格：idle→运行图标；running/paused→停止图标（收起态与展开态同步刷新）。 */
     private fun refreshRunAction(state: RunState) {
@@ -173,6 +208,8 @@ class FloatHubController private constructor(context: Context) {
             .onFailure { android.util.Log.e("TapPilotHub", "addView rail failed", it) }
         refreshRunAction(TapPilotService.instance?.scriptRunner?.state() ?: RunState.IDLE)
         refreshShowButton()
+        // 布局完成后再取坐标，selfHitGuard 命中区才是真实值（直接调拿到的是空 rect）
+        view.post { applyRunningLock() }
     }
 
     private fun bindCollapsed(view: View) {
@@ -360,21 +397,29 @@ class FloatHubController private constructor(context: Context) {
         lp.y = (lp.y + dy).coerceIn(0, (dm.heightPixels - view.height).coerceAtLeast(0))
         lastY = lp.y
         wm.updateViewLayout(view, lp)
+        // 运行中拖动后同步拦截区，否则脚本手势可能命中新位置（旧 bounds 失效）
+        if (runningLocked) view.post { updateRailBounds() }
     }
 
     /**
      * 统一的触摸处理：拖动纵向移动 + 单击派发 + 长按回调。
      *
-     * 展开态每个格子都 clickable，会吃掉父容器的触摸事件，所以必须给「根视图 + 直接子项」都挂上，
+     * 展开态每个格子都 clickable，会吃掉父容器的触摸事件，所以必须给「根视图 + 可点击的子项」都挂上，
      * 否则从按钮上按下就拖不动。
+     *
+     * 只给 isClickable 的子项挂：收起态的 icon/label 不可点击，事件自然回落到根视图；
+     * 若给它们也挂监听，ACTION_UP 时 v.isClickable=false 会吞掉点击——
+     * icon/label 几乎占满整格，等于收起态点不到任何东西（v0.3.1 实测「点停止无效」的根因）。
      */
     @SuppressLint("ClickableViewAccessibility")
     private fun installTouch(root: View, onLongPress: (() -> Unit)?) {
-        val targets = mutableListOf(root)
+        installTouchOn(root, onLongPress)
         if (root is ViewGroup) {
-            for (i in 0 until root.childCount) targets.add(root.getChildAt(i))
+            for (i in 0 until root.childCount) {
+                val child = root.getChildAt(i)
+                if (child.isClickable) installTouchOn(child, onLongPress)
+            }
         }
-        targets.forEach { installTouchOn(it, onLongPress) }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -387,6 +432,8 @@ class FloatHubController private constructor(context: Context) {
         view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    // 用户正在触摸控制条：脚本手势让路（防注入冲突，见 GesturePlayer.userTouching）
+                    top.sogrey.tappilot.service.GesturePlayer.userTouching = true
                     lastY = event.rawY.also { downY = it }
                     downAt = SystemClock.elapsedRealtime()
                     moved = false
@@ -401,7 +448,10 @@ class FloatHubController private constructor(context: Context) {
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    top.sogrey.tappilot.service.GesturePlayer.userTouching = false
                     if (event.actionMasked == MotionEvent.ACTION_UP && !moved) {
+                        // 运行中锁定：禁用按钮不吃点击（v0.3.1 失控修复的一部分）
+                        if (!v.isEnabled && v is ViewGroup) return@setOnTouchListener true
                         val held = SystemClock.elapsedRealtime() - downAt
                         if (onLongPress != null && held >= LONG_PRESS_MS) {
                             onLongPress.invoke()
@@ -420,6 +470,8 @@ class FloatHubController private constructor(context: Context) {
         rail?.let { runCatching { wm.removeView(it) } }
         rail = null
         railLp = null
+        top.sogrey.tappilot.service.GesturePlayer.selfHitGuard = null
+        top.sogrey.tappilot.service.GesturePlayer.userTouching = false
     }
 
     private fun realMetrics(): DisplayMetrics {

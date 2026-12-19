@@ -81,10 +81,13 @@
     <string name="field_y">Y 坐标</string>
     <string name="field_x2">终点 X</string>
     <string name="field_y2">终点 Y</string>
-    <string name="field_press_ms">按压时长 ms</string>
-    <string name="field_swipe_ms">滑动时长 ms</string>
-    <string name="field_fingers">手指数量（2-5）</string>
-    <string name="field_delay_ms">执行后延时 ms</string>
+    <string name="field_press_ms">按压时长</string>
+    <string name="field_swipe_ms">滑动时长</string>
+    <string name="field_fingers">手指数量</string>
+    <string name="field_delay_ms">执行后延时</string>
+    <string name="field_type_label">事件类型</string>
+    <string name="field_param_label">参数</string>
+    <string name="field_pick_hint">长按选点</string>
     <string name="field_type">类型</string>
     <string name="confirm">确定</string>
 
