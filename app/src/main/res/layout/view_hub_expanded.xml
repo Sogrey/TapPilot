@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 展开态：贴边窄竖条，小圆角、小字号、icon 按钮（参考同类项目侧边控制栏 + 用户规格） -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_hub_rail"
+    android:orientation="vertical"
+    android:padding="3dp">
+
+    <ImageView
+        android:id="@+id/img_hub_run"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:contentDescription="@string/hub_run"
+        android:padding="5dp"
+        android:src="@drawable/ic_play"
+        app:tint="@color/hub_icon" />
+
+    <TextView
+        android:layout_width="34dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="@string/hub_run"
+        android:textAppearance="?attr/textAppearanceLabelSmall"
+        android:textColor="@color/hub_icon" />
+
+    <ImageView
+        android:id="@+id/img_hub_pause"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginTop="4dp"
+        android:contentDescription="@string/hub_pause"
+        android:padding="5dp"
+        android:src="@drawable/ic_pause"
+        app:tint="@color/hub_icon" />
+
+    <TextView
+        android:layout_width="34dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="@string/hub_pause"
+        android:textAppearance="?attr/textAppearanceLabelSmall"
+        android:textColor="@color/hub_icon" />
+
+    <ImageView
+        android:id="@+id/img_hub_stop"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginTop="4dp"
+        android:contentDescription="@string/hub_stop"
+        android:padding="5dp"
+        android:src="@drawable/ic_stop"
+        app:tint="@color/hub_icon_stop" />
+
+    <TextView
+        android:layout_width="34dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="@string/hub_stop"
+        android:textAppearance="?attr/textAppearanceLabelSmall"
+        android:textColor="@color/hub_icon_stop" />
+
+    <ImageView
+        android:id="@+id/img_hub_collapse"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginTop="4dp"
+        android:contentDescription="@string/hub_collapse"
+        android:padding="5dp"
+        android:src="@drawable/ic_collapse"
+        app:tint="@color/hub_icon" />
+
+    <TextView
+        android:layout_width="34dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="@string/hub_collapse"
+        android:textAppearance="?attr/textAppearanceLabelSmall"
+        android:textColor="@color/hub_icon" />
+</LinearLayout>

@@ -5,4 +5,7 @@
     <!-- 权限状态：橄榄绿=已开启，赭橙=未开启 -->
     <color name="perm_ok">#5B6B4A</color>
     <color name="perm_warn">#B0642A</color>
+    <!-- 悬浮条图标：常态墨绿、停止警示红 -->
+    <color name="hub_icon">#3C4632</color>
+    <color name="hub_icon_stop">#B03A2E</color>
 </resources>

@@ -8,87 +8,137 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.ImageView
+import android.widget.TextView
 import android.widget.Toast
 import kotlin.math.abs
 import top.sogrey.tappilot.R
+import top.sogrey.tappilot.data.Repos
+import top.sogrey.tappilot.data.model.TapScript
 import top.sogrey.tappilot.service.RunState
 import top.sogrey.tappilot.service.TapPilotService
 
 /**
- * 悬浮窗控制器（结构参考原包 view/c：单一管理类持有 WindowManager/LayoutParams/Views）。
- * 形态：悬浮球（默认）⇄ 控制条（点击球展开）。
- * 球可拖动；运行态红色、暂停橙、空闲橄榄绿（StateListener 驱动，见 ScriptRunner）。
+ * 悬浮控制器（贴边窄条形态，参考同类项目侧边控制栏）。
+ *
+ * 交互语义（用户规格）：
+ * - 收起态：只有一个「运行」按钮；点击开始运行并切换为「停止」；点「停止」停止执行，
+ *   保持收起（因为收起是用户手动选择的，不再自动展开）。
+ * - 展开态点「运行」→ 开始运行并自动收起；运行结束 → 若用户未曾手动收起则自动展开。
+ * - 用户点「收起」后，此后运行结束不再自动展开，直到用户再次手动展开。
  */
 class FloatHubController private constructor(context: Context) {
 
     private val appContext = context.applicationContext
     private val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
-    private var ball: FloatBallView? = null
-    private var ballLp: WindowManager.LayoutParams? = null
-    private var bar: View? = null
-    private var barLp: WindowManager.LayoutParams? = null
+    private var rail: View? = null          // 当前展示的窄条（收起或展开）
+    private var railLp: WindowManager.LayoutParams? = null
+    private var expanded = false            // 当前 rail 是展开态？
+    private var userCollapsed = false       // 用户手动收起过（决定停止后是否自动展开）
+    private var lastScript: TapScript? = null // 收起态「运行」按钮要重跑的脚本
 
     private val stateListener: (RunState) -> Unit = { state ->
-        ball?.post { ball?.runState = state }
-        bar?.post { refreshBarState(state) }
+        rail?.post { onRunnerStateChanged(state) }
     }
 
-    val isShown: Boolean get() = ball != null || bar != null
+    val isShown: Boolean get() = rail != null
 
+    /** 显示悬浮条（应用内启动脚本后调用）。 */
     fun show() {
         if (isShown) return
         if (!android.provider.Settings.canDrawOverlays(appContext)) return
-        addBall()
+        addRail(expandedState = true)
+        TapPilotService.instance?.scriptRunner?.addStateListener(stateListener)
+    }
+
+    /** 应用内带脚本启动：记录脚本，以展开态显示；运行后由状态监听自动收起。 */
+    fun showWithScript(script: TapScript) {
+        lastScript = script
+        userCollapsed = false
+        if (!android.provider.Settings.canDrawOverlays(appContext)) return
+        if (!isShown) {
+            addRail(expandedState = true)
+        }
         TapPilotService.instance?.scriptRunner?.addStateListener(stateListener)
     }
 
     fun hide() {
         TapPilotService.instance?.scriptRunner?.removeStateListener(stateListener)
-        removeBar()
-        removeBall()
+        removeRail()
     }
 
-    // ---- 悬浮球 ----
+    // ---- 状态响应 ----
 
-    private fun addBall() {
-        val size = dp(52f).toInt()
-        val dm = realMetrics()
-        val view = FloatBallView(appContext)
-        view.runState = TapPilotService.instance?.scriptRunner?.state() ?: RunState.IDLE
-        attachDrag(view) { dx, dy -> moveView(ballLp, view, dx, dy) }
-        view.setOnClickListener { expandBar() }
-
-        val lp = WindowManager.LayoutParams(
-            size,
-            size,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = dm.widthPixels - size - dp(20f).toInt()
-            y = (dm.heightPixels * 0.42f).toInt()
+    private fun onRunnerStateChanged(state: RunState) {
+        when (state) {
+            RunState.RUNNING, RunState.PAUSED -> {
+                // 运行中：确保收起（若在展开态启动，自动收起不算用户选择）
+                if (expanded) {
+                    userCollapsed = false
+                    addRail(expandedState = false)
+                }
+                refreshRunAction(state)
+            }
+            RunState.IDLE, RunState.STOPPED -> {
+                // 结束：用户手动收起过 → 保持收起；否则回到展开态
+                if (!userCollapsed && expanded) {
+                    // 已经是展开态
+                } else if (!userCollapsed) {
+                    addRail(expandedState = true)
+                } else {
+                    refreshRunAction(RunState.IDLE)
+                }
+            }
         }
-        ball = view
-        ballLp = lp
-        wm.addView(view, lp)
     }
 
-    /** 展开为控制条：原位置替换视图。 */
-    private fun expandBar() {
-        if (bar != null) return
-        val anchorLp = ballLp ?: return
-        // Material 组件不能用裸 applicationContext inflate（ThemeEnforcement 会抛异常），
-        // 必须显式包一层主题；runCatching 防展开失败拖垮进程
+    /** 收起态唯一按钮：idle→运行图标；running→停止图标；paused→停止图标。 */
+    private fun refreshRunAction(state: RunState) {
+        val r = rail ?: return
+        val isCollapsed = !expanded
+        val running = state == RunState.RUNNING || state == RunState.PAUSED
+        if (isCollapsed) {
+            r.findViewById<ImageView>(R.id.img_collapsed_action)?.setImageResource(
+                if (running) R.drawable.ic_stop else R.drawable.ic_play
+            )
+            r.findViewById<ImageView>(R.id.img_collapsed_action)?.setColorFilter(
+                appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon)
+            )
+            r.findViewById<TextView>(R.id.text_collapsed_action)?.setText(
+                if (running) R.string.hub_stop else R.string.hub_run
+            )
+            r.findViewById<TextView>(R.id.text_collapsed_action)?.setTextColor(
+                appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon)
+            )
+        } else {
+            r.findViewById<ImageView>(R.id.img_hub_run)?.setImageResource(
+                if (running) R.drawable.ic_stop else R.drawable.ic_play
+            )
+            r.findViewById<ImageView>(R.id.img_hub_run)?.setColorFilter(
+                appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon)
+            )
+            r.findViewById<TextView>(R.id.text_collapsed_action) // expanded 布局运行按钮无独立文本变化
+            // 暂停/继续
+            val paused = state == RunState.PAUSED
+            r.findViewById<ImageView>(R.id.img_hub_pause)?.setImageResource(
+                if (paused) R.drawable.ic_play else R.drawable.ic_pause
+            )
+        }
+    }
+
+    // ---- 窗口操作 ----
+
+    private fun addRail(expandedState: Boolean) {
+        removeRail()
         val view = runCatching {
             val themed = android.view.ContextThemeWrapper(appContext, R.style.Theme_TapPilot)
-            android.view.LayoutInflater.from(themed).inflate(R.layout.view_control_bar, null)
+            val layout = if (expandedState) R.layout.view_hub_expanded else R.layout.view_hub_collapsed
+            android.view.LayoutInflater.from(themed).inflate(layout, null)
         }.onFailure {
-            android.util.Log.e("TapPilotHub", "inflate bar failed", it)
+            android.util.Log.e("TapPilotHub", "inflate rail failed", it)
         }.getOrNull() ?: return
-        android.util.Log.d("TapPilotHub", "inflate bar ok", )
+
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -97,12 +147,33 @@ class FloatHubController private constructor(context: Context) {
                 or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = anchorLp.x.coerceAtMost(realMetrics().widthPixels - dp(140f).toInt())
-            y = anchorLp.y
+            gravity = Gravity.TOP or Gravity.END   // 贴右边缘
+            x = 0                                   // END 贴边
+            y = (realMetrics().heightPixels * 0.30f).toInt()
         }
-        attachDrag(view) { dx, dy -> moveView(barLp, view, dx, dy) }
-        view.findViewById<android.widget.Button>(R.id.btn_hub_pause)?.setOnClickListener {
+
+        when (expandedState) {
+            true -> bindExpanded(view)
+            false -> bindCollapsed(view)
+        }
+
+        attachDrag(view) { dx, dy -> moveView(railLp, view, dx, dy) }
+
+        rail = view
+        railLp = lp
+        expanded = expandedState
+        runCatching { wm.addView(view, lp) }
+            .onFailure { android.util.Log.e("TapPilotHub", "addView rail failed", it) }
+        refreshRunAction(TapPilotService.instance?.scriptRunner?.state() ?: RunState.IDLE)
+    }
+
+    private fun bindCollapsed(view: View) {
+        view.setOnClickListener { onCollapsedAction() }
+    }
+
+    private fun bindExpanded(view: View) {
+        view.findViewById<View>(R.id.img_hub_run)?.setOnClickListener { onRunAction() }
+        view.findViewById<View>(R.id.img_hub_pause)?.setOnClickListener {
             val runner = TapPilotService.instance?.scriptRunner
             when (runner?.state()) {
                 RunState.RUNNING -> runner.pause()
@@ -110,104 +181,86 @@ class FloatHubController private constructor(context: Context) {
                 else -> Unit
             }
         }
-        view.findViewById<android.widget.Button>(R.id.btn_hub_stop)?.setOnClickListener {
+        view.findViewById<View>(R.id.img_hub_stop)?.setOnClickListener {
             TapPilotService.instance?.scriptRunner?.stop()
         }
-        view.findViewById<android.widget.Button>(R.id.btn_hub_collapse)?.setOnClickListener {
-            // 收起：在控制条位置重新放球
-            removeBar()
-            addBallAt(lp.x, lp.y)
+        view.findViewById<View>(R.id.img_hub_collapse)?.setOnClickListener {
+            userCollapsed = true
+            addRail(expandedState = false)
         }
-
-        bar = view
-        barLp = lp
-        runCatching { wm.addView(view, lp) }
-            .onFailure { android.util.Log.e("TapPilotHub", "addView bar failed", it) }
-            .onSuccess { android.util.Log.d("TapPilotHub", "addView bar ok lp=(${lp.x},${lp.y})") }
-        refreshBarState(TapPilotService.instance?.scriptRunner?.state() ?: RunState.IDLE)
-        removeBall()
     }
 
-    private fun addBallAt(x: Int, y: Int) {
-        if (!isShown) {
-            addBall()
+    /** 收起态唯一动作：idle→启动上次脚本；running/paused→停止。 */
+    private fun onCollapsedAction() {
+        val runner = TapPilotService.instance?.scriptRunner
+        if (runner == null) {
+            Toast.makeText(appContext, R.string.hub_no_service, Toast.LENGTH_SHORT).show()
             return
         }
-        val size = dp(52f).toInt()
-        val view = FloatBallView(appContext)
-        view.runState = TapPilotService.instance?.scriptRunner?.state() ?: RunState.IDLE
-        attachDrag(view) { dx, dy -> moveView(ballLp, view, dx, dy) }
-        view.setOnClickListener { expandBar() }
-        val lp = WindowManager.LayoutParams(
-            size,
-            size,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            this.x = x.coerceIn(0, realMetrics().widthPixels - size)
-            this.y = y.coerceIn(0, realMetrics().heightPixels - size)
+        when (runner.state()) {
+            RunState.RUNNING, RunState.PAUSED -> {
+                runner.stop()
+                // 用户规格：手动收起后停止不再自动展开
+            }
+            else -> startLastScript(runner)
         }
-        ball = view
-        ballLp = lp
-        wm.addView(view, lp)
     }
 
-    private fun refreshBarState(state: RunState) {
-        val b = bar ?: return
-        b.findViewById<android.widget.TextView>(R.id.text_hub_title)?.setText(
-            if (state == RunState.IDLE) R.string.hub_title_idle else R.string.hub_title_running
-        )
-        b.findViewById<android.widget.Button>(R.id.btn_hub_pause)?.setText(
-            if (state == RunState.PAUSED) R.string.hub_resume else R.string.hub_pause
-        )
+    /** 展开态「运行」：启动脚本；运行中则等同停止。 */
+    private fun onRunAction() {
+        val runner = TapPilotService.instance?.scriptRunner
+        if (runner == null) {
+            Toast.makeText(appContext, R.string.hub_no_service, Toast.LENGTH_SHORT).show()
+            return
+        }
+        when (runner.state()) {
+            RunState.RUNNING, RunState.PAUSED -> runner.stop()
+            else -> startLastScript(runner)
+        }
     }
 
-    // ---- 窗口操作 ----
+    private fun startLastScript(runner: top.sogrey.tappilot.service.ScriptRunner) {
+        val script = lastScript
+        if (script == null || script.points.isEmpty()) {
+            Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
+            return
+        }
+        runner.start(script)
+        // 状态监听里会自动收起
+    }
 
     private fun moveView(lp: WindowManager.LayoutParams?, view: View, dx: Int, dy: Int) {
         if (lp == null) return
         val dm = realMetrics()
-        lp.x = (lp.x + dx).coerceIn(0, dm.widthPixels - view.width)
         lp.y = (lp.y + dy).coerceIn(0, dm.heightPixels - view.height)
+        lp.x = (lp.x - dx).coerceIn(0, dm.widthPixels - view.width) // END 布局：x 为距右缘距离
         wm.updateViewLayout(view, lp)
     }
 
-    /** 通用拖拽 + 单击判定：位移 < 8dp 视为点击。 */
+    /** 通用拖拽（贴边条默认不可拖出边缘区，仅纵向） + 单击判定。 */
     @SuppressLint("ClickableViewAccessibility")
     private fun attachDrag(view: View, onMove: (Int, Int) -> Unit) {
-        var downX = 0f
-        var downY = 0f
-        var lastX = 0f
         var lastY = 0f
+        var downY = 0f
         var moved = false
         val slop = dp(8f)
-        var clickCandidate = false
         view.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    lastX = event.rawX.also { downX = it }
                     lastY = event.rawY.also { downY = it }
                     moved = false
-                    clickCandidate = v.isClickable
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX - lastX).toInt()
                     val dy = (event.rawY - lastY).toInt()
-                    lastX = event.rawX
+                    val dx = (event.rawX - 0f).toInt()
                     lastY = event.rawY
-                    if (abs(event.rawX - downX) > slop || abs(event.rawY - downY) > slop) {
-                        moved = true
-                        clickCandidate = false
-                    }
+                    if (abs(event.rawY - downY) > slop) moved = true
                     if (moved) onMove(dx, dy)
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (event.actionMasked == MotionEvent.ACTION_UP && !moved && clickCandidate) {
+                    if (event.actionMasked == MotionEvent.ACTION_UP && !moved && v.isClickable) {
                         view.performClick()
                     }
                     true
@@ -217,16 +270,10 @@ class FloatHubController private constructor(context: Context) {
         }
     }
 
-    private fun removeBall() {
-        ball?.let { runCatching { wm.removeView(it) } }
-        ball = null
-        ballLp = null
-    }
-
-    private fun removeBar() {
-        bar?.let { runCatching { wm.removeView(it) } }
-        bar = null
-        barLp = null
+    private fun removeRail() {
+        rail?.let { runCatching { wm.removeView(it) } }
+        rail = null
+        railLp = null
     }
 
     private fun realMetrics(): DisplayMetrics {
