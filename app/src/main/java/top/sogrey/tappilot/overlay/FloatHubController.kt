@@ -344,10 +344,11 @@ class FloatHubController private constructor(context: Context) {
         Toast.makeText(appContext, resId, Toast.LENGTH_SHORT).show()
     }
 
-    /** 「关闭」：停止运行并移除全部悬浮 UI（控制条/标记/面板）。 */
+    /** 「关闭」：停止运行并移除全部悬浮 UI（控制条/标记/面板）。Toast 反馈让操作可感知。 */
     private fun onCloseAction() {
         TapPilotService.instance?.scriptRunner?.stop()
         hide()
+        Toast.makeText(appContext, R.string.hub_closed, Toast.LENGTH_SHORT).show()
     }
 
     // ---- 拖拽 ----

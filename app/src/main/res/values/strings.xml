@@ -106,6 +106,7 @@
     <string name="hub_settings">设置</string>
     <string name="hub_save">保存</string>
     <string name="hub_close">关闭</string>
+    <string name="hub_closed">已停止并关闭悬浮控制</string>
     <string name="hub_long_press_hint">长按展开控制条</string>
     <string name="hub_wip_add">「添加」面板将在 D4-3 接入，当前请在应用内编辑页添加事件</string>
     <string name="hub_wip_show">「显示」标记层将在 D4-4 接入</string>

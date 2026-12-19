@@ -1,7 +1,7 @@
 # TapPilot 开发状态交接文档（DEV-STATUS）
 
 > 维护约定：每个开发阶段（Dn）收尾或发版后更新本文件，随 docs 一并提交；新对话开场先读本文档。
-> 更新日期：2026-12-20 · 分支：dev（78870d9）· 待发版本：v0.3.0
+> 更新日期：2026-12-20 · 分支：dev（E2E 修复后待合并 main）· 版本：v0.3.0 发布中
 > 设计文档：`F:\github\sogrey\REA\TapPilot设计文档.md` · 逆向参考：`docs/overlay-reference.md`
 
 ---
@@ -13,16 +13,16 @@
 - 一句话：**TapPilot——无广告、无联网、无时长墙的 Android 自动点击器。**
 - 技术向：基于 AccessibilityService `dispatchGesture` 与 WindowManager 悬浮窗实现的本地化自动点击工具，支持多点序列、随机偏移防检测与脚本导入导出。
 
-## 2. 状态快照（2026-12-20）
+## 2. 状态快照（2026-12-20，v0.3.0 发布版）
 
 | 项 | 状态 |
 |---|---|
-| 当前版本 | 0.3.0（versionCode 3）——**bump 已写入 build.gradle.kts，尚未提交、尚未发版**；仓库最新 tag 仍为 v0.2.0 |
-| 分支 | dev 领先 main 11 提交（D3-1…D4-5）；main 停在 v0.2.0 合并点（8db6e32） |
-| 构建产物 | app-debug.apk 6.96 MB（2026-12-20 01:57 本地构建成功） |
-| 开发进度 | D0/D1/D2 **完成并已发 v0.2.0**；D3/D4 **代码完成待发布**；D4 剩余（导入导出/E2E 全量验收）未做 |
-| 测试 | JVM 5 测试类（含状态机/抖动/手势数学/ActionType）+ androidTest（ScriptDaoTest 6/6 过 + 模板例） |
-| 待办摘要 | ① v0.3.0 提交发版 ② JSON 导入导出 ③ E2E 全量验收 ④ 权限清单核验（见 §8） |
+| 当前版本 | **0.3.0（versionCode 3）已含本版全部修复，随本次提交发布**；上一 tag v0.2.0 |
+| 分支 | dev 含 D3+D4+E2E 修复；待合并 main + tag v0.3.0 |
+| 构建产物 | app-debug.apk 7.98 MB（含 UI 修复）；JVM 单测 16/16 绿 |
+| 开发进度 | D0-D4 全部完成；E2E 全流程实测通过（见 §6/§7） |
+| E2E 结论 | 核心闭环✓（脚本真实点击拨号盘出数字）；关闭/停止✓；权限核验✓（仅悬浮窗+签名权限，无网络）；触达区修复✓（旧版 42px→148px） |
+| 待办摘要 | ① 合并发版 ② JSON 导入导出 ③ 录制回放评估 ④ V3 图色识别 |
 
 ## 3. 目录与模块地图
 
@@ -71,7 +71,8 @@ app/src/main/java/top/sogrey/tappilot/
 |---|---|---|
 | JVM 单测 | RunStateMachineTest（迁移合法性）、JitterTest（抖动分布）、GestureMathTest（区域随机取点等）、ActionTypeTest（9 类型/未知回退）、模板例 | 随 D2/D3/D4 建立 |
 | androidTest | ScriptDaoTest（Room CRUD/级联，6/6 通过）、模板例 | D2 建立 |
-| E2E | D0/D1 验证过"服务手势循环点击"最小闭环；**全流程 E2E（选点→保存→启动→计算器出数字）未跑** | 收尾必做 |
+| E2E | **全流程已跑通（2026-12-20）**：新建脚本→添加事件→保存→启动→拨号盘真实出数字（无限循环验证到 120+ 位）；停止→自动展开→关闭全链路实测通过；权限 aapt 核验通过 | 后续发版前重跑关键路径 |
+| 视觉验证 | adb screencap + 视觉模型读图（uiautomator dump 拿不到 overlay 窗口，读图 + InputDispatcher 窗口名单交叉验证） | 本次 E2E 建立的方法论 |
 
 ## 7. 踩坑清单（按时间序）
 
@@ -80,20 +81,24 @@ app/src/main/java/top/sogrey/tappilot/
 3. **adb 多模拟器 offline**：起模拟器前先清 qemu 残留进程并用 `-port` 固定端口，`-s emulator-<port>` 操作。
 4. **TapPilotService.instance 竞态**：onUnbind/onDestroy 清 instance 前必须 `instance === this` 判断，防重绑竞态把新实例清掉（已实现，改动服务生命周期时保留此判空模式）。
 5. **PowerShell 提交中文**：commit message 用 utf8 文件 + `git commit -F`（用户既有约定，本仓库也适用）。
+6. **E2E 点悬浮条坐标必须用 InputDispatcher 实测值**（v0.3.0 E2E）：截图视觉估算的按钮 x 坐标是图标位置，不是窗口实体；悬浮窗真正触达区要用 `dumpsys input` 拿 `touchableRegion`，否则点击全部落空、误判为按钮 bug——本轮"关闭不生效"实为三次坐标打偏，还误触开了启动器设置。
+7. **悬浮条按钮过小**（v0.3.0 修复）：HubItem 旧样式单格触达区仅 ~42px，外部点击极易落空。已改 56dp 高度/48dp 宽度/ICON 22dp（触达区 148px），并给「关闭」加 Toast 反馈。改悬浮 UI 尺寸时保持不小于当前值。
+8. **拨号盘作为 E2E 靶子的副作用**：无限循环点击数字键会误触 "Send a message" 跳进短信；测试时选拨号盘要在跳转前完成断言，或优先用无副作用的靶子。
+9. **uiautomator dump 不能反映 overlay**（悬浮条/弹窗不往 dump 里写）：overlay 层验证一律用 screencap + 视觉模型，加 dumpsys input 交叉验证窗口 frame。
 
 ## 8. 下一步路线图（按优先级）
 
-1. **v0.3.0 发布收尾**：工作区已有 version bump，待：① 全流程 E2E（含暂停/继续/停止）跑通 ② `aapt dump permissions` 核验权限清单仅 3 项 ③ dev → main 合并 + tag v0.3.0（推送前问用户）
-2. **JSON 导入导出**（设计 3.7 的 ScriptExporter，含 screenWidth/Height 跨分辨率换算）
-3. **录入放回 V2 评估**：手势录制回放（设计 V2）视 v0.3.0 实用反馈决定优先级
-4. V3 图色识别定位：MediaProjection 截屏 + 区域像素匹配
-5. 冷启动/内存指标核验（DoD 最后两项）
+1. **JSON 导入导出**（设计 3.7 的 ScriptExporter，含 screenWidth/Height 跨分辨率换算）
+2. **录入放回 V2 评估**：手势录制回放（设计 V2）视 v0.3.0 实用反馈决定优先级
+3. V3 图色识别定位：MediaProjection 截屏 + 区域像素匹配
+4. 冷启动/内存指标核验（DoD 最后两项）
+5. 真机（非模拟器）抽样验证：厂商 ROM 无障碍权限回收行为、悬浮窗遮挡表现
 
 ## 9. 发版史
 
 | 版本 | 日期 | 备注 |
 |---|---|---|
-| v0.2.0 | dev 停留在 1069d80 | D0-D2：基线 + Room 数据层 + 首页/编辑页（已 tag） |
-| v0.3.0 | 未发 | D3+D4：悬浮层全家桶 + 9 事件类型 + DB v2（bump 已就位，见 §2） |
+| v0.2.0 | 2026-12-19 | D0-D2：基线 + Room 数据层 + 首页/编辑页 |
+| v0.3.0 | 2026-12-20 | D3+D4：悬浮层全家桶 + 9 事件类型 + DB v2 + E2E 修复（触达区放大/关闭 Toast） |
 
 > AI生成
