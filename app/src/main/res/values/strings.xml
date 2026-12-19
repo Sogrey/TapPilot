@@ -46,4 +46,24 @@
     <string name="script_running">「%1$s」开始运行</string>
     <string name="cancel">取消</string>
     <string name="delete">删除</string>
+
+    <!-- D2-3 编辑页 -->
+    <string name="edit_name_hint">脚本名称</string>
+    <string name="edit_loop_mode">循环模式</string>
+    <string name="loop_single">单点循环</string>
+    <string name="loop_sequence">序列循环</string>
+    <string name="loop_infinite">无限循环</string>
+    <string name="edit_loop_count">循环次数（无限模式忽略）</string>
+    <string name="edit_interval">全局间隔 ms</string>
+    <string name="edit_press">单次按压时长 ms</string>
+    <string name="edit_jitter_radius">随机偏移半径 px</string>
+    <string name="edit_jitter_interval">间隔抖动 ms</string>
+    <string name="edit_points">点位</string>
+    <string name="edit_points_empty">暂无点位。D3 会提供悬浮窗选点；当前可用下方按钮临时取屏幕中心点。</string>
+    <string name="edit_point_line">%1$d. (%2$.1f, %3$.1f) 延时 %4$dms</string>
+    <string name="edit_add_center">添加屏幕中心点（临时选点）</string>
+    <string name="edit_point_added">已添加中心点，保存后生效</string>
+    <string name="edit_save">保存</string>
+    <string name="edit_saved">已保存</string>
+    <string name="edit_load_failed">脚本不存在或已删除</string>
 </resources>

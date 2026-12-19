@@ -8,10 +8,12 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import android.view.LayoutInflater
 import android.view.View
@@ -54,8 +56,11 @@ class FirstFragment : Fragment() {
 
         adapter = ScriptListAdapter(
             onStart = ::startScript,
-            onEdit = {
-                Toast.makeText(requireContext(), R.string.script_edit_wip, Toast.LENGTH_SHORT).show()
+            onEdit = { script ->
+                findNavController().navigate(
+                    R.id.action_FirstFragment_to_SecondFragment,
+                    bundleOf(SecondFragment.ARG_SCRIPT_ID to script.id),
+                )
             },
             onDelete = ::confirmDelete,
         )
