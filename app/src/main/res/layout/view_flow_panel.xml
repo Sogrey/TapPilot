@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 悬浮流程面板：列表视图（拖拽排序/上移下移/删除/点击编辑）+ 编辑视图共用一个 overlay 窗口 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/flow_panel_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_flow_panel"
+    android:orientation="vertical"
+    android:padding="10dp">
+
+    <!-- 标题栏：按住拖动整块面板 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/text_flow_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/flow_panel_title"
+            android:textAppearance="?attr/textAppearanceTitleMedium"
+            android:textColor="@color/hub_icon" />
+
+        <ImageView
+            android:id="@+id/btn_flow_close"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:contentDescription="@string/hub_close"
+            android:padding="7dp"
+            android:src="@drawable/ic_close"
+            android:tint="@color/hub_icon_stop" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/text_flow_script_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:textAppearance="?attr/textAppearanceLabelMedium"
+        android:textColor="@color/hub_icon"
+        android:tag="scriptName" />
+
+    <!-- 列表视图 -->
+    <FrameLayout
+        android:id="@+id/layout_flow_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/flow_recycler"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:overScrollMode="ifContentScrolls" />
+
+        <TextView
+            android:id="@+id/text_flow_empty"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="@string/flow_empty"
+            android:textAppearance="?attr/textAppearanceBodySmall" />
+    </FrameLayout>
+
+    <Button
+        android:id="@+id/btn_flow_add"
+        style="?attr/materialButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="@string/edit_add_event" />
+
+    <!-- 编辑视图（与列表视图互斥显示） -->
+    <LinearLayout
+        android:id="@+id/layout_flow_edit"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/text_flow_edit_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textAppearance="?attr/textAppearanceTitleSmall"
+            android:textColor="@color/hub_icon" />
+
+        <FrameLayout
+            android:id="@+id/flow_form_host"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_flow_cancel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/cancel" />
+
+            <Button
+                android:id="@+id/btn_flow_ok"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/confirm" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

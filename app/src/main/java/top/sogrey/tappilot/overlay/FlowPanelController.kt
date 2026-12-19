@@ -1,0 +1,297 @@
+package top.sogrey.tappilot.overlay
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.PixelFormat
+import android.util.DisplayMetrics
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.TextView
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import top.sogrey.tappilot.R
+import top.sogrey.tappilot.data.model.TapPoint
+import top.sogrey.tappilot.data.model.TapScript
+import top.sogrey.tappilot.ui.EventForm
+import top.sogrey.tappilot.ui.EventListAdapter
+
+/**
+ * 悬浮流程面板（D4-3）：脚本事件的有序编辑主战场。
+ *
+ * 一个 overlay 窗口两个互斥视图：
+ * - 列表视图：拖拽排序（长按条目）/ 上移 / 下移 / 删除 / 点击条目进编辑；
+ * - 编辑视图：EventForm（类型 + 参数 + 坐标长按准星选点）。
+ *
+ * 修改只发生在内存（onChanged 回调），落库交给控制条「保存」（D4-5）。
+ */
+class FlowPanelController private constructor(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val themed = android.view.ContextThemeWrapper(appContext, R.style.Theme_TapPilot)
+    private val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
+    private var panel: View? = null
+    private var lp: WindowManager.LayoutParams? = null
+    private var working: TapScript? = null
+    private var onChanged: ((TapScript) -> Unit)? = null
+
+    /** 编辑中的事件列表（内存态）。 */
+    private val events = mutableListOf<TapPoint>()
+    private var adapter: EventListAdapter? = null
+    private var editingIndex = -1
+    private var currentForm: EventForm? = null
+
+    val isShown: Boolean get() = panel != null
+
+    /** 打开（或复用）面板。startInAddMode=true 直接进入新增事件编辑。 */
+    fun show(script: TapScript, startInAddMode: Boolean, onChanged: (TapScript) -> Unit) {
+        working = script
+        this.onChanged = onChanged
+        if (!isShown) addPanel()
+        events.clear()
+        events.addAll(script.points)
+        adapter?.submitList(events.toList())
+        panel?.findViewById<TextView>(R.id.text_flow_script_name)?.text = script.name
+        panel?.findViewById<View>(R.id.text_flow_empty)?.visibility =
+            if (events.isEmpty()) View.VISIBLE else View.GONE
+        if (startInAddMode) startEdit(-1) else showList()
+    }
+
+    fun dismiss() {
+        clearForm()
+        setFocusable(false)
+        panel?.let { runCatching { wm.removeView(it) } }
+        panel = null
+        lp = null
+    }
+
+    // ---- 窗口 ----
+
+    private fun addPanel() {
+        if (!android.provider.Settings.canDrawOverlays(appContext)) return
+        val view = runCatching {
+            LayoutInflater.from(themed).inflate(R.layout.view_flow_panel, null)
+        }.onFailure {
+            android.util.Log.e("TapPilotFlow", "inflate flow panel failed", it)
+        }.getOrNull() ?: return
+
+        val dm = realMetrics()
+        val window = WindowManager.LayoutParams(
+            (dm.widthPixels * 0.78f).toInt(),
+            (dm.heightPixels * 0.66f).toInt(),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.CENTER
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+
+        bindPanel(view)
+        bindTitleDrag(view)
+
+        lp = window
+        panel = view
+        runCatching { wm.addView(view, window) }
+            .onFailure { android.util.Log.e("TapPilotFlow", "addView flow panel failed", it) }
+    }
+
+    private fun bindPanel(view: View) {
+        adapter = EventListAdapter(
+            onEdit = { index -> startEdit(index) },
+            onMoveUp = { index -> manuallyMove(index, -1) },
+            onMoveDown = { index -> manuallyMove(index, +1) },
+            onDelete = { index ->
+                events.removeAt(index)
+                commit()
+            },
+        ).also { ad ->
+            view.findViewById<RecyclerView>(R.id.flow_recycler)?.apply {
+                layoutManager = LinearLayoutManager(view.context)
+                adapter = ad
+                attachDragSort(this)
+            }
+        }
+
+        view.findViewById<View>(R.id.btn_flow_close)?.setOnClickListener { dismiss() }
+        view.findViewById<View>(R.id.btn_flow_add)?.setOnClickListener { startEdit(-1) }
+        view.findViewById<Button>(R.id.btn_flow_cancel)?.setOnClickListener { showList() }
+        view.findViewById<Button>(R.id.btn_flow_ok)?.setOnClickListener { confirmEdit() }
+    }
+
+    /** 长按条目拖拽排序。 */
+    private fun attachDragSort(recycler: RecyclerView) {
+        ItemTouchHelper(object : ItemTouchHelper.Callback() {
+            override fun getMovementFlags(rv: RecyclerView, vh: RecyclerView.ViewHolder): Int =
+                makeMovementFlags(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0)
+
+            override fun onMove(
+                rv: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder,
+            ): Boolean {
+                val from = vh.bindingAdapterPosition
+                val to = target.bindingAdapterPosition
+                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
+                events.add(to, events.removeAt(from))
+                adapter?.notifyItemMoved(from, to)
+                commit(notifyList = false)
+                return true
+            }
+
+            override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) = Unit
+
+            override fun isLongPressDragEnabled(): Boolean = true
+
+            override fun clearView(rv: RecyclerView, vh: RecyclerView.ViewHolder) {
+                super.clearView(rv, vh)
+                // 拖放结束：统一重排序号并刷新列表快照（拖拽途中不 submitList 避免与 diff 冲突）
+                commit()
+            }
+        }).attachToRecyclerView(recycler)
+    }
+
+    /** 标题栏拖动整块面板。 */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun bindTitleDrag(view: View) {
+        val title = view.findViewById<View>(R.id.text_flow_title) ?: return
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var dragging = false
+        title.setOnTouchListener { v, event ->
+            val l = lp ?: return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX; downY = event.rawY
+                    startX = l.x; startY = l.y
+                    dragging = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!dragging && (kotlin.math.abs(event.rawX - downX) > v.width / 4f ||
+                            kotlin.math.abs(event.rawY - downY) > 12f)
+                    ) dragging = true
+                    if (dragging) {
+                        l.gravity = Gravity.TOP or Gravity.START
+                        l.x = startX + (event.rawX - downX).toInt()
+                        l.y = startY + (event.rawY - downY).toInt()
+                        runCatching { wm.updateViewLayout(view, l) }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
+    }
+
+    // ---- 列表 / 编辑切换 ----
+
+    private fun showList() {
+        val p = panel ?: return
+        editingIndex = -1
+        clearForm()
+        setFocusable(false)
+        p.findViewById<View>(R.id.layout_flow_edit)?.visibility = View.GONE
+        p.findViewById<View>(R.id.layout_flow_list)?.visibility = View.VISIBLE
+        p.findViewById<View>(R.id.btn_flow_add)?.visibility = View.VISIBLE
+    }
+
+    private fun startEdit(index: Int) {
+        val current = working ?: return
+        val p = panel ?: return
+        editingIndex = index
+
+        val initial = if (index in events.indices) events[index] else null
+        val form = EventForm.build(viewContextForForm(), initial, current.globalIntervalMs)
+        currentForm = form
+
+        p.findViewById<TextView>(R.id.text_flow_edit_title)?.setText(
+            if (index in events.indices) appContext.getString(R.string.dlg_event_title_edit, index + 1)
+            else appContext.getString(R.string.dlg_event_title_new)
+        )
+        p.findViewById<android.view.ViewGroup>(R.id.flow_form_host)?.apply {
+            removeAllViews()
+            addView(
+                form.view,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+        p.findViewById<View>(R.id.layout_flow_edit)?.visibility = View.VISIBLE
+        p.findViewById<View>(R.id.layout_flow_list)?.visibility = View.GONE
+        p.findViewById<View>(R.id.btn_flow_add)?.visibility = View.GONE
+        setFocusable(true)
+    }
+
+    private fun confirmEdit() {
+        val form = currentForm ?: return showList()
+        val point = form.readPoint(editingIndex)
+        if (editingIndex in events.indices) {
+            events[editingIndex] = point.copy(order = editingIndex)
+        } else {
+            events.add(point.copy(order = events.size))
+        }
+        commit()
+        showList()
+    }
+
+    private fun clearForm() {
+        panel?.findViewById<android.view.ViewGroup>(R.id.flow_form_host)?.removeAllViews()
+        currentForm = null
+    }
+
+    private fun manuallyMove(index: Int, delta: Int) {
+        val target = index + delta
+        if (target < 0 || target >= events.size) return
+        events[index] = events[target].also { events[target] = events[index] }
+        commit()
+    }
+
+    /** 事件集变更：重排序号 → 刷列表 → 通知宿主（控制条会同步运行态脚本）。 */
+    private fun commit(notifyList: Boolean = true) {
+        for (i in events.indices) events[i] = events[i].copy(order = i)
+        val updated = working?.copy(points = events.toList()) ?: return
+        working = updated
+        if (notifyList) adapter?.submitList(events.toList())
+        panel?.findViewById<View>(R.id.text_flow_empty)?.visibility =
+            if (events.isEmpty()) View.VISIBLE else View.GONE
+        runCatching { onChanged?.invoke(updated) }
+            .onFailure { android.util.Log.e("TapPilotFlow", "onChanged callback failed", it) }
+    }
+
+    /** 表单宿主上下文：面板本身已用 ThemedContext，直接复用。 */
+    private fun viewContextForForm(): Context = themed
+
+    /** 编辑视图含 EditText：动态切 window 焦点标志（编辑 focusable，列表 not-focusable）。 */
+    private fun setFocusable(focusable: Boolean) {
+        val p = panel ?: return
+        val l = lp ?: return
+        val nf = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        l.flags = if (focusable) l.flags and nf.inv() else l.flags or nf
+        runCatching { wm.updateViewLayout(p, l) }
+            .onFailure { android.util.Log.e("TapPilotFlow", "update flags failed", it) }
+    }
+
+    private fun realMetrics(): DisplayMetrics {
+        val dm = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        wm.defaultDisplay.getRealMetrics(dm)
+        return dm
+    }
+
+    companion object {
+        @Volatile
+        private var instance: FlowPanelController? = null
+
+        fun get(context: Context): FlowPanelController =
+            instance ?: synchronized(this) {
+                instance ?: FlowPanelController(context).also { instance = it }
+            }
+    }
+}

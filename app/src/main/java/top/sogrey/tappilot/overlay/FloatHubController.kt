@@ -18,7 +18,6 @@ import top.sogrey.tappilot.R
 import top.sogrey.tappilot.data.model.TapScript
 import top.sogrey.tappilot.service.RunState
 import top.sogrey.tappilot.service.TapPilotService
-
 /**
  * 悬浮控制器（贴右边缘单列窄条，参考同类项目侧边控制栏）。
  *
@@ -44,6 +43,9 @@ class FloatHubController private constructor(context: Context) {
     private var lastY = -1                  // 记住拖动后的纵向位置，展开/收起切换不跳位
     private var markerVisible = false       // 「显示」开关状态（D4-4 接入标记层后生效）
 
+    /** 编辑会话脚本（流程面板增删改后同步，运行用它当最新快照）。 */
+    private var working: TapScript? = null
+
     private val stateListener: (RunState) -> Unit = { state ->
         rail?.post { onRunnerStateChanged(state) }
     }
@@ -61,6 +63,7 @@ class FloatHubController private constructor(context: Context) {
     /** 应用内带脚本启动：记录脚本，以展开态显示；运行后由状态监听自动收起。 */
     fun showWithScript(script: TapScript) {
         lastScript = script
+        working = script
         userCollapsed = false
         if (!android.provider.Settings.canDrawOverlays(appContext)) return
         if (!isShown) {
@@ -70,6 +73,7 @@ class FloatHubController private constructor(context: Context) {
     }
 
     fun hide() {
+        FlowPanelController.get(appContext).dismiss()
         TapPilotService.instance?.scriptRunner?.removeStateListener(stateListener)
         removeRail()
     }
@@ -170,9 +174,9 @@ class FloatHubController private constructor(context: Context) {
     /** 展开态 8 格点击绑定。 */
     private fun bindExpanded(view: View) {
         view.findViewById<View>(R.id.btn_hub_action)?.setOnClickListener { onRunAction() }
-        view.findViewById<View>(R.id.btn_hub_add)?.setOnClickListener { wip(R.string.hub_wip_add) }
+        view.findViewById<View>(R.id.btn_hub_add)?.setOnClickListener { openFlowPanel(addMode = true) }
         view.findViewById<View>(R.id.btn_hub_show)?.setOnClickListener { onToggleMarkers() }
-        view.findViewById<View>(R.id.btn_hub_flow)?.setOnClickListener { wip(R.string.hub_wip_flow) }
+        view.findViewById<View>(R.id.btn_hub_flow)?.setOnClickListener { openFlowPanel(addMode = false) }
         view.findViewById<View>(R.id.btn_hub_settings)?.setOnClickListener { wip(R.string.hub_wip_settings) }
         view.findViewById<View>(R.id.btn_hub_save)?.setOnClickListener { wip(R.string.hub_wip_save) }
         view.findViewById<View>(R.id.btn_hub_close)?.setOnClickListener { onCloseAction() }
@@ -199,6 +203,19 @@ class FloatHubController private constructor(context: Context) {
         addRail(expandedState = true)
     }
 
+    /** 「添加」/「流程列表」入口：打开悬浮流程面板（无脚本会话时提示）。 */
+    private fun openFlowPanel(addMode: Boolean) {
+        val script = working ?: lastScript
+        if (script == null) {
+            Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
+            return
+        }
+        FlowPanelController.get(appContext).show(script, startInAddMode = addMode) { updated ->
+            working = updated
+            lastScript = updated
+        }
+    }
+
     /** 运行/停止共用动作：运行中→停止；否则→启动记录的脚本。 */
     private fun onRunAction() {
         val runner = TapPilotService.instance?.scriptRunner
@@ -213,7 +230,7 @@ class FloatHubController private constructor(context: Context) {
     }
 
     private fun startLastScript(runner: top.sogrey.tappilot.service.ScriptRunner) {
-        val script = lastScript
+        val script = working ?: lastScript
         if (script == null || script.points.isEmpty()) {
             Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
             return

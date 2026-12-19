@@ -114,4 +114,8 @@
     <string name="hub_wip_flow">「流程列表」面板将在 D4-3 接入</string>
     <string name="hub_wip_settings">「设置」面板将在 D4-5 接入</string>
     <string name="hub_wip_save">「保存」将在 D4-5 接入</string>
+
+    <!-- D4-3 流程面板 -->
+    <string name="flow_panel_title">流程列表</string>
+    <string name="flow_empty">暂无事件。点下方「添加事件」创建，或长按条目拖动排序。</string>
 </resources>

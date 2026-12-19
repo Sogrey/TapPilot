@@ -38,7 +38,7 @@
         android:contentDescription="@string/edit_event_move_up"
         android:padding="6dp"
         android:src="@drawable/ic_arrow_up"
-        app:tint="@color/hub_icon" />
+        android:tint="@color/hub_icon" />
 
     <ImageView
         android:id="@+id/img_event_down"
@@ -47,7 +47,7 @@
         android:contentDescription="@string/edit_event_move_down"
         android:padding="6dp"
         android:src="@drawable/ic_arrow_down"
-        app:tint="@color/hub_icon" />
+        android:tint="@color/hub_icon" />
 
     <ImageView
         android:id="@+id/img_event_delete"
@@ -56,5 +56,5 @@
         android:contentDescription="@string/edit_event_delete"
         android:padding="6dp"
         android:src="@drawable/ic_delete"
-        app:tint="@color/hub_icon_stop" />
+        android:tint="@color/hub_icon_stop" />
 </LinearLayout>

@@ -22,7 +22,7 @@
             style="@style/HubIcon"
             android:contentDescription="@string/hub_run"
             android:src="@drawable/ic_play"
-            app:tint="@color/hub_icon" />
+            android:tint="@color/hub_icon" />
 
         <TextView
             android:id="@+id/text_hub_action"
@@ -40,7 +40,7 @@
             style="@style/HubIcon"
             android:contentDescription="@string/hub_add"
             android:src="@drawable/ic_add"
-            app:tint="@color/hub_icon" />
+            android:tint="@color/hub_icon" />
 
         <TextView
             android:id="@+id/text_hub_add"
@@ -58,7 +58,7 @@
             style="@style/HubIcon"
             android:contentDescription="@string/hub_show"
             android:src="@drawable/ic_visibility"
-            app:tint="@color/hub_icon" />
+            android:tint="@color/hub_icon" />
 
         <TextView
             android:id="@+id/text_hub_show"
@@ -76,7 +76,7 @@
             style="@style/HubIcon"
             android:contentDescription="@string/hub_flow"
             android:src="@drawable/ic_list"
-            app:tint="@color/hub_icon" />
+            android:tint="@color/hub_icon" />
 
         <TextView
             android:id="@+id/text_hub_flow"
@@ -94,7 +94,7 @@
             style="@style/HubIcon"
             android:contentDescription="@string/hub_settings"
             android:src="@drawable/ic_settings"
-            app:tint="@color/hub_icon" />
+            android:tint="@color/hub_icon" />
 
         <TextView
             android:id="@+id/text_hub_settings"
@@ -112,7 +112,7 @@
             style="@style/HubIcon"
             android:contentDescription="@string/hub_save"
             android:src="@drawable/ic_save"
-            app:tint="@color/hub_icon" />
+            android:tint="@color/hub_icon" />
 
         <TextView
             android:id="@+id/text_hub_save"
@@ -130,7 +130,7 @@
             style="@style/HubIcon"
             android:contentDescription="@string/hub_close"
             android:src="@drawable/ic_close"
-            app:tint="@color/hub_icon_stop" />
+            android:tint="@color/hub_icon_stop" />
 
         <TextView
             android:id="@+id/text_hub_close"
@@ -148,7 +148,7 @@
             style="@style/HubIcon"
             android:contentDescription="@string/hub_collapse"
             android:src="@drawable/ic_collapse"
-            app:tint="@color/hub_icon" />
+            android:tint="@color/hub_icon" />
 
         <TextView
             android:id="@+id/text_hub_collapse"
