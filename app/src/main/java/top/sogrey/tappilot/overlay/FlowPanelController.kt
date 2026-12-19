@@ -45,13 +45,20 @@ class FlowPanelController private constructor(context: Context) {
     private var adapter: EventListAdapter? = null
     private var editingIndex = -1
     private var currentForm: EventForm? = null
+    private var onEventAdded: (() -> Unit)? = null
 
     val isShown: Boolean get() = panel != null
 
     /** 打开（或复用）面板。startInAddMode=true 直接进入新增事件编辑。 */
-    fun show(script: TapScript, startInAddMode: Boolean, onChanged: (TapScript) -> Unit) {
+    fun show(
+        script: TapScript,
+        startInAddMode: Boolean,
+        onChanged: (TapScript) -> Unit,
+        onEventAdded: (() -> Unit)? = null,
+    ) {
         working = script
         this.onChanged = onChanged
+        this.onEventAdded = onEventAdded
         if (!isShown) addPanel()
         events.clear()
         events.addAll(script.points)
@@ -232,15 +239,29 @@ class FlowPanelController private constructor(context: Context) {
     private fun confirmEdit() {
         val form = currentForm ?: return showList()
         val point = form.readPoint(editingIndex)
+        val isNew = editingIndex !in events.indices
         if (editingIndex in events.indices) {
             events[editingIndex] = point.copy(order = editingIndex)
         } else {
             events.add(point.copy(order = events.size))
         }
         commit()
+        if (isNew) runCatching { onEventAdded?.invoke() }
+            .onFailure { android.util.Log.e("TapPilotFlow", "onEventAdded callback failed", it) }
         showList()
     }
 
+    /** 会话脚本被外部修改（如标记拖动改坐标）：同步到列表（正在编辑时不强行覆盖）。 */
+    fun syncFromOutside(script: TapScript) {
+        working = script
+        if (!isShown || editingIndex >= 0) return
+        events.clear()
+        events.addAll(script.points)
+        adapter?.submitList(events.toList())
+        panel?.findViewById<TextView>(R.id.text_flow_script_name)?.text = script.name
+        panel?.findViewById<View>(R.id.text_flow_empty)?.visibility =
+            if (events.isEmpty()) View.VISIBLE else View.GONE
+    }
     private fun clearForm() {
         panel?.findViewById<android.view.ViewGroup>(R.id.flow_form_host)?.removeAllViews()
         currentForm = null

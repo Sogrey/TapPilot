@@ -18,6 +18,7 @@ import top.sogrey.tappilot.R
 import top.sogrey.tappilot.data.model.TapScript
 import top.sogrey.tappilot.service.RunState
 import top.sogrey.tappilot.service.TapPilotService
+
 /**
  * 悬浮控制器（贴右边缘单列窄条，参考同类项目侧边控制栏）。
  *
@@ -28,7 +29,9 @@ import top.sogrey.tappilot.service.TapPilotService
  * - 收起是用户手动选择的形态：收起后点运行→变停止，点停止后保持收起，不自动展开；
  * - 长按收起态 → 展开；
  * - 展开态点「运行」→ 开始运行并自动收起；运行结束若用户未手动收起过则自动展开；
- * - 「关闭」= 停止运行 + 收起控制条。
+ * - 「关闭」= 停止运行 + 收起控制条 / 标记层 / 流程面板。
+ *
+ * 标记层（D4-4）：「显示」开关控制；添加事件后默认开启；标记可拖动改坐标。
  */
 class FloatHubController private constructor(context: Context) {
 
@@ -41,9 +44,9 @@ class FloatHubController private constructor(context: Context) {
     private var userCollapsed = false       // 用户手动收起过（决定停止后是否自动展开）
     private var lastScript: TapScript? = null // 收起态「运行」按钮要重跑的脚本
     private var lastY = -1                  // 记住拖动后的纵向位置，展开/收起切换不跳位
-    private var markerVisible = false       // 「显示」开关状态（D4-4 接入标记层后生效）
+    private var markerVisible = false       // 「显示」开关：事件位置标记层
 
-    /** 编辑会话脚本（流程面板增删改后同步，运行用它当最新快照）。 */
+    /** 编辑会话脚本（流程面板/标记拖动改动后同步，运行与保存都用它当最新快照）。 */
     private var working: TapScript? = null
 
     private val stateListener: (RunState) -> Unit = { state ->
@@ -70,9 +73,11 @@ class FloatHubController private constructor(context: Context) {
             addRail(expandedState = true)
         }
         TapPilotService.instance?.scriptRunner?.addStateListener(stateListener)
+        refreshMarkers()
     }
 
     fun hide() {
+        MarkerLayerController.get(appContext).clear()
         FlowPanelController.get(appContext).dismiss()
         TapPilotService.instance?.scriptRunner?.removeStateListener(stateListener)
         removeRail()
@@ -165,6 +170,7 @@ class FloatHubController private constructor(context: Context) {
         runCatching { wm.addView(view, lp) }
             .onFailure { android.util.Log.e("TapPilotHub", "addView rail failed", it) }
         refreshRunAction(TapPilotService.instance?.scriptRunner?.state() ?: RunState.IDLE)
+        refreshShowButton()
     }
 
     private fun bindCollapsed(view: View) {
@@ -177,8 +183,8 @@ class FloatHubController private constructor(context: Context) {
         view.findViewById<View>(R.id.btn_hub_add)?.setOnClickListener { openFlowPanel(addMode = true) }
         view.findViewById<View>(R.id.btn_hub_show)?.setOnClickListener { onToggleMarkers() }
         view.findViewById<View>(R.id.btn_hub_flow)?.setOnClickListener { openFlowPanel(addMode = false) }
-        view.findViewById<View>(R.id.btn_hub_settings)?.setOnClickListener { wip(R.string.hub_wip_settings) }
-        view.findViewById<View>(R.id.btn_hub_save)?.setOnClickListener { wip(R.string.hub_wip_save) }
+        view.findViewById<View>(R.id.btn_hub_settings)?.setOnClickListener { onSettingsAction() }
+        view.findViewById<View>(R.id.btn_hub_save)?.setOnClickListener { onSaveAction() }
         view.findViewById<View>(R.id.btn_hub_close)?.setOnClickListener { onCloseAction() }
         view.findViewById<View>(R.id.btn_hub_collapse)?.setOnClickListener {
             userCollapsed = true
@@ -186,34 +192,9 @@ class FloatHubController private constructor(context: Context) {
         }
     }
 
-    /** 「显示」：事件位置标记层显隐（标记层 D4-4 接入，当前先提示开关状态）。 */
-    private fun onToggleMarkers() {
-        markerVisible = !markerVisible
-        wip(if (markerVisible) R.string.hub_marker_on else R.string.hub_marker_off)
-    }
-
-    /** 「关闭」：停止运行并收起控制条（用户规格：关闭脚本 + 关闭控制条）。 */
-    private fun onCloseAction() {
-        TapPilotService.instance?.scriptRunner?.stop()
-        hide()
-    }
-
     private fun expandByUser() {
         userCollapsed = false
         addRail(expandedState = true)
-    }
-
-    /** 「添加」/「流程列表」入口：打开悬浮流程面板（无脚本会话时提示）。 */
-    private fun openFlowPanel(addMode: Boolean) {
-        val script = working ?: lastScript
-        if (script == null) {
-            Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
-            return
-        }
-        FlowPanelController.get(appContext).show(script, startInAddMode = addMode) { updated ->
-            working = updated
-            lastScript = updated
-        }
     }
 
     /** 运行/停止共用动作：运行中→停止；否则→启动记录的脚本。 */
@@ -239,9 +220,112 @@ class FloatHubController private constructor(context: Context) {
         // 状态监听里会自动收起
     }
 
+    // ---- 流程面板 ----
+
+    /** 「添加」/「流程列表」入口：打开悬浮流程面板（无脚本会话时提示）。 */
+    private fun openFlowPanel(addMode: Boolean) {
+        val script = currentScript()
+        if (script == null) {
+            Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
+            return
+        }
+        FlowPanelController.get(appContext).show(
+            script,
+            startInAddMode = addMode,
+            onChanged = { updated ->
+                working = updated
+                lastScript = updated
+                refreshMarkers()
+            },
+            onEventAdded = {
+                // 用户规格：添加事件后默认在屏幕上绘制标记层
+                markerVisible = true
+                refreshShowButton()
+                refreshMarkers()
+            },
+        )
+    }
+
+    /** 会话脚本（含未保存的编辑态）。 */
+    private fun currentScript(): TapScript? = working ?: lastScript
+
+    // ---- 标记层（D4-4） ----
+
+    /** 「显示」：事件位置标记层显隐；图标着色指示开关状态。 */
+    private fun onToggleMarkers() {
+        val script = currentScript()
+        if (script == null) {
+            Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
+            return
+        }
+        markerVisible = !markerVisible
+        if (markerVisible) {
+            showMarkers(script)
+        } else {
+            MarkerLayerController.get(appContext).clear()
+        }
+        refreshShowButton()
+    }
+
+    /** 标记层刷新：不可见时不动；可见时按当前脚本重建。 */
+    private fun refreshMarkers() {
+        if (!markerVisible) return
+        val script = currentScript() ?: return
+        showMarkers(script)
+    }
+
+    private fun showMarkers(script: TapScript) {
+        MarkerLayerController.get(appContext).show(script) { order, x, y ->
+            onMarkerMoved(order, x, y)
+        }
+    }
+
+    /** 标记拖动：新坐标回写事件，同步会话脚本与流程面板列表。 */
+    private fun onMarkerMoved(order: Int, x: Float, y: Float) {
+        val updated = currentScript()?.let { s ->
+            if (order !in s.points.indices) return@let null
+            val points = s.points.toMutableList()
+            points[order] = points[order].copy(x = x, y = y)
+            s.copy(points = points)
+        } ?: return
+        working = updated
+        lastScript = updated
+        FlowPanelController.get(appContext).syncFromOutside(updated)
+    }
+
+    /** 「显示」按钮染色：开→橄榄绿。 */
+    private fun refreshShowButton() {
+        val r = rail ?: return
+        if (!expanded) return
+        val color = appContext.getColor(if (markerVisible) R.color.perm_ok else R.color.hub_icon)
+        r.findViewById<ImageView>(R.id.img_hub_show)?.setColorFilter(color)
+        r.findViewById<TextView>(R.id.text_hub_show)?.setTextColor(color)
+    }
+
+    // ---- 设置 / 保存 / 关闭（D4-5 接入，当前占位） ----
+
+    /** 「设置」：打开脚本级设置面板（D4-5 接入）。 */
+    private fun onSettingsAction() {
+        wip(R.string.hub_wip_settings)
+    }
+
+    /** 「保存」：落库到「我的脚本」（D4-5 接入）。 */
+    private fun onSaveAction() {
+        wip(R.string.hub_wip_save)
+    }
+
+    /** 占位提示。 */
     private fun wip(resId: Int) {
         Toast.makeText(appContext, resId, Toast.LENGTH_SHORT).show()
     }
+
+    /** 「关闭」：停止运行并移除全部悬浮 UI（控制条/标记/面板）。 */
+    private fun onCloseAction() {
+        TapPilotService.instance?.scriptRunner?.stop()
+        hide()
+    }
+
+    // ---- 拖拽 ----
 
     /** 仅纵向拖动，x 固定贴右缘；记住位置供展开/收起切换复用。 */
     private fun moveRail(view: View, dy: Int) {
@@ -285,6 +369,7 @@ class FloatHubController private constructor(context: Context) {
                 MotionEvent.ACTION_MOVE -> {
                     val dy = (event.rawY - lastY).toInt()
                     lastY = event.rawY
+                    val dx = (event.rawX - 0f).toInt()
                     if (abs(event.rawY - downY) > slop) moved = true
                     if (moved) rail?.let { moveRail(it, dy) }
                     true
@@ -322,6 +407,11 @@ class FloatHubController private constructor(context: Context) {
 
     companion object {
         private const val LONG_PRESS_MS = 450L
+
+        /** 保存等异步动作用（无生命周期依赖，短任务即发即忘）。 */
+        private val scope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob(),
+        )
 
         @Volatile
         private var instance: FloatHubController? = null

@@ -1,0 +1,224 @@
+package top.sogrey.tappilot.overlay
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import top.sogrey.tappilot.R
+import top.sogrey.tappilot.data.model.ActionType
+import top.sogrey.tappilot.data.model.TapPoint
+import top.sogrey.tappilot.data.model.TapScript
+
+/**
+ * 事件位置标记层（D4-4）：
+ * - 每个带坐标的事件在屏幕上其 (x,y) 处绘制一个「序号圆标 + 十字刻线」标记；
+ * - 标记可拖动，松手即把新位置回写该事件（手动微调点位）；
+ * - 由控制条「显示」开关显隐；添加事件后默认展示。
+ *
+ * 实现要点：每个标记是独立的 TYPE_APPLICATION_OVERLAY 窗口，
+ * 窗口仅覆盖标记自身大小（拖动只作用于标记，不挡屏幕其余区域）；
+ * FLAG_LAYOUT_IN_SCREEN 使窗口坐标即绝对屏幕坐标，与脚本记录的点位一致。
+ */
+class MarkerLayerController private constructor(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
+    private class Marker(
+        val order: Int,
+        val view: View,
+        val lp: WindowManager.LayoutParams,
+    )
+
+    private val markers = mutableListOf<Marker>()
+    private var onMovedRef: ((Int, Float, Float) -> Unit)? = null
+
+    val isShown: Boolean get() = markers.isNotEmpty()
+
+    /** 按脚本当前事件集重建标记。 */
+    fun show(script: TapScript, onMoved: (order: Int, x: Float, y: Float) -> Unit) {
+        clear()
+        onMovedRef = onMoved
+        script.points
+            .filter { it.type.hasPosition() }
+            .forEach { point -> addMarker(point, script) }
+    }
+
+    /** 事件集变化（增删改/排序）后刷新标记：位置序号与脚本同步。没显示时不动。 */
+    fun refresh(script: TapScript) {
+        if (!isShown) return
+        show(script, onMovedRef ?: { _, _, _ -> })
+    }
+
+    fun clear() {
+        markers.forEach { m -> runCatching { wm.removeView(m.view) } }
+        markers.clear()
+        onMovedRef = null
+    }
+
+    // ---- 单个标记 ----
+
+    private fun addMarker(point: TapPoint, script: TapScript) {
+        val view = MarkerView(appContext, point.order + 1)
+        val size = view.sizePx
+
+        val lp = WindowManager.LayoutParams(
+            size, size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (point.x - size / 2f).toInt()
+            y = (point.y - size / 2f).toInt()
+        }
+
+        attachDrag(view, lp, point.order)
+
+        runCatching { wm.addView(view, lp) }
+            .onFailure {
+                android.util.Log.e("TapPilotMarker", "addView marker#%d failed".format(point.order), it)
+                return
+            }
+        markers.add(Marker(point.order, view, lp))
+    }
+
+    /** 拖动标记 = 平移窗口；松手把窗口中心换算回事件坐标并回调。 */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachDrag(view: View, lp: WindowManager.LayoutParams, order: Int) {
+        var downRawX = 0f
+        var downRawY = 0f
+        var startLpX = 0
+        var startLpY = 0
+        var dragging = false
+        val slop = 4f * appContext.resources.displayMetrics.density
+
+        view.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX; downRawY = event.rawY
+                    startLpX = lp.x; startLpY = lp.y
+                    dragging = false
+                    (view as? MarkerView)?.pressHighlight = true
+                    view.invalidate()
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!dragging && (kotlin.math.abs(event.rawX - downRawX) > slop ||
+                            kotlin.math.abs(event.rawY - downRawY) > slop)
+                    ) dragging = true
+                    if (dragging) {
+                        val dm = appContext.resources.displayMetrics
+                        lp.x = (startLpX + (event.rawX - downRawX)).toInt()
+                            .coerceIn(0, dm.widthPixels - view.width)
+                        lp.y = (startLpY + (event.rawY - downRawY)).toInt()
+                            .coerceIn(0, dm.heightPixels - view.height)
+                        runCatching { wm.updateViewLayout(view, lp) }
+                            .onFailure { android.util.Log.e("TapPilotMarker", "update marker failed", it) }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    (view as? MarkerView)?.pressHighlight = false
+                    view.invalidate()
+                    if (event.actionMasked == MotionEvent.ACTION_UP && dragging) {
+                        onMovedRef?.invoke(
+                            order,
+                            lp.x + view.width / 2f,
+                            lp.y + view.height / 2f,
+                        )
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    // ---- 标记视图：序号圆标 + 十字刻线 ----
+
+    private class MarkerView(context: Context, val number: Int) : View(context) {
+
+        private val density = resources.displayMetrics.density
+        val sizePx: Int = (32 * density).toInt()
+
+        private val strokeColor = context.getColor(R.color.hub_icon)
+        private val fillColor = 0xE6F4F1E8.toInt()
+
+        private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL_AND_STROKE
+        }
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2 * density
+            color = strokeColor
+        }
+        private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f * density
+            color = strokeColor
+        }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = strokeColor
+            textAlign = Paint.Align.CENTER
+            textSize = 13 * density
+            isFakeBoldText = true
+        }
+
+        /** 按下时高亮（加粗环线），提示拖动中。 */
+        var pressHighlight: Boolean = false
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            setMeasuredDimension(sizePx, sizePx)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val c = sizePx / 2f
+            val r = sizePx * 0.34f
+
+            // 半透明纸底 + 墨绿环
+            circlePaint.color = fillColor
+            canvas.drawCircle(c, c, r, circlePaint)
+            if (pressHighlight) ringPaint.strokeWidth = 3.5f * density else ringPaint.strokeWidth = 2 * density
+            ringPaint.color = if (pressHighlight) Color.rgb(0xB0, 0x3A, 0x2E) else strokeColor
+            canvas.drawCircle(c, c, r, ringPaint)
+
+            // 十字刻线（贯穿圆，延伸出 1/8 直径）
+            val inner = r * 0.55f
+            val outer = r * 1.25f
+            canvas.drawLine(c, c - outer, c, c - inner, tickPaint)
+            canvas.drawLine(c, c + inner, c, c + outer, tickPaint)
+            canvas.drawLine(c - outer, c, c - inner, c, tickPaint)
+            canvas.drawLine(c + inner, c, c + outer, c, tickPaint)
+
+            // 序号
+            val y = c - (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(number.toString(), c, y, textPaint)
+        }
+    }
+
+    companion object {
+        /** 事件是否在屏幕上有可标记位置。 */
+        private fun ActionType.hasPosition(): Boolean = when (this) {
+            ActionType.DELAY, ActionType.BACK, ActionType.HOME -> false
+            else -> true
+        }
+
+        @Volatile
+        private var instance: MarkerLayerController? = null
+
+        fun get(context: Context): MarkerLayerController =
+            instance ?: synchronized(this) {
+                instance ?: MarkerLayerController(context).also { instance = it }
+            }
+    }
+}
