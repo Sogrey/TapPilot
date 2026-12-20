@@ -151,7 +151,7 @@ class MarkerLayerController private constructor(context: Context) {
         view.post { view.invalidate() } // 确保布局完成后重绘
     }
 
-    /** 所有标记的外接矩形。 */
+    /** 所有标记的外接矩形（pad 加大覆盖徽标超出部分）。 */
     private fun computeBounds(): android.graphics.RectF {
         if (markers.isEmpty()) return android.graphics.RectF(0f, 0f, 1f, 1f)
         var l = Float.MAX_VALUE; var t = Float.MAX_VALUE
@@ -160,28 +160,36 @@ class MarkerLayerController private constructor(context: Context) {
             l = minOf(l, m.x); t = minOf(t, m.y)
             r = maxOf(r, m.x); b = maxOf(b, m.y)
         }
-        val pad = 44f * appContext.resources.displayMetrics.density
+        val pad = 60f * appContext.resources.displayMetrics.density
         return android.graphics.RectF(l - pad, t - pad, r + pad, b + pad)
     }
 
-    /** 拖动后检查是否需要扩大窗口（只扩右/下，不移原点——否则画布整体跳）。 */
+    /**
+     * 拖动后四向扩展窗口（不跳画布：移原点时同步 offsetX/offsetY）。
+     * 标记拖到窗口外任何方向都扩，确保不被裁剪。
+     */
     private fun ensureWindowCovers(marker: VisualMarker) {
         val view = canvasView ?: return
         val lp = canvasLp ?: return
         val dm = appContext.resources.displayMetrics
-        val pad = 44f * dm.density
-        val right = lp.x + lp.width
-        val bottom = lp.y + lp.height
-        var needUpdate = false
-        if (marker.x + pad > right) {
-            lp.width = ((marker.x + pad) - lp.x).toInt().coerceAtLeast(1)
-            needUpdate = true
-        }
-        if (marker.y + pad > bottom) {
-            lp.height = ((marker.y + pad) - lp.y).toInt().coerceAtLeast(1)
-            needUpdate = true
-        }
-        if (needUpdate) {
+        val pad = 60f * dm.density
+        val left = lp.x.toFloat()
+        val top = lp.y.toFloat()
+        val right = left + lp.width
+        val bottom = top + lp.height
+        var newLeft = left; var newTop = top; var newRight = right; var newBottom = bottom
+        if (marker.x - pad < left) newLeft = (marker.x - pad)
+        if (marker.y - pad < top) newTop = (marker.y - pad)
+        if (marker.x + pad > right) newRight = (marker.x + pad)
+        if (marker.y + pad > bottom) newBottom = (marker.y + pad)
+        if (newLeft != left || newTop != top || newRight != right || newBottom != bottom) {
+            lp.x = newLeft.toInt(); lp.y = newTop.toInt()
+            lp.width = (newRight - newLeft).toInt().coerceAtLeast(1)
+            lp.height = (newBottom - newTop).toInt().coerceAtLeast(1)
+            // 同步画布偏移（否则画布内容跳）
+            (view as MarkerCanvasView).rebuild(
+                markers, lines, newLeft, newTop,
+            )
             runCatching { wm.updateViewLayout(view, lp) }
         }
     }
