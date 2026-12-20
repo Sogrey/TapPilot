@@ -85,6 +85,7 @@ class FlowPanelController private constructor(context: Context) {
         panel?.let { runCatching { wm.removeView(it) } }
         panel = null
         lp = null
+        typePicker = null // 必须复位：否则重建面板时 addTypePicker 早退，新面板拿不到类型选择器（v0.3.2 空白根因）
     }
 
     // ---- 窗口 ----
@@ -144,7 +145,8 @@ class FlowPanelController private constructor(context: Context) {
 
     /** 类型选择视图（v0.3.2）：【添加】先选事件类型，选完进表单（坐标默认屏幕中心，拖点位图标调整）。 */
     private fun addTypePicker(view: View) {
-        if (typePicker != null) return
+        // 已有且仍挂在层级上才复用；脱离（旧面板被移除）必须重建，否则新面板空白
+        if (typePicker != null && typePicker!!.parent != null) return
         val density = view.resources.displayMetrics.density
         val picker = LinearLayout(view.context).apply {
             orientation = LinearLayout.VERTICAL
