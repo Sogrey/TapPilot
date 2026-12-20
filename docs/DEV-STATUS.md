@@ -94,7 +94,7 @@ app/src/main/java/top/sogrey/tappilot/
 15. **脚本注入手势与用户触摸流互斥**（v0.3.1 根因3）：运行中用户按住控制条 900ms，若与 dispatchGesture 注入（~800ms 周期）重叠，系统会 CANCEL 其一——实测运行中长按展开必失败、点停止间歇失效。修复：控制条 ACTION_DOWN 置 GesturePlayer.userTouching=true，脚本每手势前 awaitUserRelease()（上限 15s 防泄漏死等）。「控制条操作永远优先」的设计口径由此落地。诊断入口：TapPilotRunner tag 的 notifyState 日志可区分「点了没进 handler」与「状态机未迁移」。
 16. **getColor(android.R.attr.xxx) 崩溃**（v0.3.2）：Context.getColor 不支持 attr 资源 ID（Resources$NotFoundException #0x1010038），overlay 上下文里尤其高发。修复：颜色全部资源化（values/values-night 的 colors.xml），代码只 getColor(R.color.xxx)。
 17. **setRunMode 条件写反**（v0.3.2）：「期望可触摸 == 当前可触摸」应为「期望可触摸 == !（含 NOT_TOUCHABLE）」，写反后运行中根本没加 NOT_TOUCHABLE，点位穿透静默失效。改窗口 flag 的幂等判断时逐字对条件。
-18. **模拟器重装/force-stop 后无障碍服务被清**（v0.3.2 E2E）：每次 install -r + force-stop 后 enabled_accessibility_services 变 null，需重新 settings put + accessibility_enabled 1；且服务崩溃过一次后系统会禁用服务，重装修复后需重设。E2E 脚本开头固定补这条。
+18. **模拟器重装/force-stop 后无障碍服务被清**（v0.3.2 E2E）：每次 install -r + force-stop 后 enabled_accessibility_services 变 null，需重新 settings put + accessibility_enabled 1；且服务崩溃过一次后系统会禁用服务，重装修复后需重设。E2E 脚本开头固定补这条。**force-stop 会清掉该设置**（实测：写后 force-stop → 值变 null），所以补设置后不要 force-stop，直接 am start。
 19. **弹窗标题要与内容一致**（v0.3.2 用户反馈）：类型选择界面顶着「流程列表」标题。修复：FlowPanel setPanelTitle 随视图切换（类型选择/列表/编辑各自标题）；审计过其余弹窗（设置面板/编辑表单/删除确认）标题均准确。
 20. **类型选择面板空白**（v0.3.2 用户反馈根因）：dismiss() 未复位 typePicker——面板关闭重建后 addTypePicker 见其非空直接早退，但旧 picker 已脱离层级，新面板拿不到选择器，showTypePicker 只改旧视图 → 新面板空白。复现路径：开过面板（类型选择或列表）→ 关闭 → 再点【添加】。修复：dismiss() 复位 typePicker + addTypePicker 检测 parent 强制重建。教训：程序化添加的子视图随宿主重建时必须有复位路径。
 
