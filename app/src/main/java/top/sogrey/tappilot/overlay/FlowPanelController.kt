@@ -8,13 +8,16 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import top.sogrey.tappilot.R
+import top.sogrey.tappilot.data.model.ActionType
 import top.sogrey.tappilot.data.model.TapPoint
 import top.sogrey.tappilot.data.model.TapScript
 import top.sogrey.tappilot.ui.EventForm
@@ -46,10 +49,11 @@ class FlowPanelController private constructor(context: Context) {
     private var editingIndex = -1
     private var currentForm: EventForm? = null
     private var onEventAdded: (() -> Unit)? = null
+    private var typePicker: LinearLayout? = null
 
     val isShown: Boolean get() = panel != null
 
-    /** 打开（或复用）面板。startInAddMode=true 直接进入新增事件编辑。 */
+    /** 打开（或复用）面板。startInAddMode=true 先展示事件类型选择（v0.3.2 用户规格），不直接进表单。 */
     fun show(
         script: TapScript,
         startInAddMode: Boolean,
@@ -66,7 +70,13 @@ class FlowPanelController private constructor(context: Context) {
         panel?.findViewById<TextView>(R.id.text_flow_script_name)?.text = script.name
         panel?.findViewById<View>(R.id.text_flow_empty)?.visibility =
             if (events.isEmpty()) View.VISIBLE else View.GONE
-        if (startInAddMode) startEdit(-1) else showList()
+        if (startInAddMode) showTypePicker() else showList()
+    }
+
+    /** 外部入口：打开流程面板并直接进入指定事件的参数编辑（点位图标短按触发）。 */
+    fun editEvent(order: Int) {
+        if (order !in events.indices) return
+        startEdit(order)
     }
 
     fun dismiss() {
@@ -126,9 +136,46 @@ class FlowPanelController private constructor(context: Context) {
         }
 
         view.findViewById<View>(R.id.btn_flow_close)?.setOnClickListener { dismiss() }
-        view.findViewById<View>(R.id.btn_flow_add)?.setOnClickListener { startEdit(-1) }
+        view.findViewById<View>(R.id.btn_flow_add)?.setOnClickListener { showTypePicker() }
         view.findViewById<Button>(R.id.btn_flow_cancel)?.setOnClickListener { showList() }
         view.findViewById<Button>(R.id.btn_flow_ok)?.setOnClickListener { confirmEdit() }
+        addTypePicker(view)
+    }
+
+    /** 类型选择视图（v0.3.2）：【添加】先选事件类型，选完进表单（坐标默认屏幕中心，拖点位图标调整）。 */
+    private fun addTypePicker(view: View) {
+        if (typePicker != null) return
+        val density = view.resources.displayMetrics.density
+        val picker = LinearLayout(view.context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, (density * 6).toInt(), 0, 0)
+        }
+        ActionType.entries.forEach { type ->
+            picker.addView(android.widget.Button(view.context).apply {
+                text = type.label
+                setOnClickListener { startEdit(-1, presetType = type) }
+            })
+        }
+        (view as? ViewGroup)?.addView(picker)
+        typePicker = picker
+    }
+
+    private fun showTypePicker() {
+        val p = panel ?: return
+        editingIndex = -1
+        clearForm()
+        setFocusable(false)
+        setPanelTitle(appContext.getString(R.string.type_picker_title))
+        p.findViewById<View>(R.id.layout_flow_edit)?.visibility = View.GONE
+        p.findViewById<View>(R.id.layout_flow_list)?.visibility = View.GONE
+        p.findViewById<View>(R.id.btn_flow_add)?.visibility = View.GONE
+        typePicker?.visibility = View.VISIBLE
+    }
+
+    /** 面板标题随视图切换（用户规格：类型选择界面不能顶着「流程列表」标题）。 */
+    private fun setPanelTitle(text: String) {
+        panel?.findViewById<TextView>(R.id.text_flow_title)?.text = text
     }
 
     /** 长按条目拖拽排序。 */
@@ -204,17 +251,23 @@ class FlowPanelController private constructor(context: Context) {
         editingIndex = -1
         clearForm()
         setFocusable(false)
+        setPanelTitle(appContext.getString(R.string.flow_panel_title))
+        typePicker?.visibility = View.GONE
         p.findViewById<View>(R.id.layout_flow_edit)?.visibility = View.GONE
         p.findViewById<View>(R.id.layout_flow_list)?.visibility = View.VISIBLE
         p.findViewById<View>(R.id.btn_flow_add)?.visibility = View.VISIBLE
     }
 
-    private fun startEdit(index: Int) {
+    private fun startEdit(index: Int, presetType: ActionType = ActionType.CLICK) {
         val current = working ?: return
         val p = panel ?: return
         editingIndex = index
 
-        val initial = if (index in events.indices) events[index] else null
+        val initial = when {
+            index in events.indices -> events[index]
+            // 新增：从类型选择进来，坐标取屏幕中心（用户随后拖点位图标调整）
+            else -> EventForm.defaultForNew(p.context, presetType, current.globalIntervalMs)
+        }
         val form = EventForm.build(viewContextForForm(), initial, current.globalIntervalMs)
         currentForm = form
 
@@ -230,6 +283,7 @@ class FlowPanelController private constructor(context: Context) {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             )
         }
+        typePicker?.visibility = View.GONE
         p.findViewById<View>(R.id.layout_flow_edit)?.visibility = View.VISIBLE
         p.findViewById<View>(R.id.layout_flow_list)?.visibility = View.GONE
         p.findViewById<View>(R.id.btn_flow_add)?.visibility = View.GONE

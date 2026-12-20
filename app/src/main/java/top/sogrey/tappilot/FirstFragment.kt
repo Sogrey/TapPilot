@@ -94,6 +94,8 @@ class FirstFragment : Fragment() {
     }
 
     private fun startScript(script: TapScript) {
+        // 用户规格（v0.3.2）：列表点「启动」只打开该脚本的悬浮控制条，
+        // 由用户点控制条上的「运行」才真正启动脚本——不自动启动。
         val service = TapPilotService.instance
         if (service == null) {
             Toast.makeText(requireContext(), R.string.selftest_no_service, Toast.LENGTH_SHORT).show()
@@ -109,13 +111,11 @@ class FirstFragment : Fragment() {
                 Toast.makeText(requireContext(), R.string.script_no_points, Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            service.scriptRunner.start(full)
-            Toast.makeText(requireContext(), getString(R.string.script_running, full.name), Toast.LENGTH_SHORT).show()
-            // 启动脚本后悬浮条以收起态出现（贴边窄条），应用退到后台
             if (!top.sogrey.tappilot.permissions.Permissions.canDrawOverlays(requireContext())) {
                 top.sogrey.tappilot.permissions.Permissions.openOverlaySettings(requireContext())
             } else {
                 top.sogrey.tappilot.overlay.FloatHubController.get(requireContext()).showWithScript(full)
+                Toast.makeText(requireContext(), R.string.script_rail_opened, Toast.LENGTH_SHORT).show()
                 requireActivity().moveTaskToBack(true)
             }
         }

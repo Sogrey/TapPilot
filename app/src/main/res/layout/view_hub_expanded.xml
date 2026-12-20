@@ -104,24 +104,6 @@
     </LinearLayout>
 
     <LinearLayout
-        android:id="@+id/btn_hub_save"
-        style="@style/HubItem">
-
-        <ImageView
-            android:id="@+id/img_hub_save"
-            style="@style/HubIcon"
-            android:contentDescription="@string/hub_save"
-            android:src="@drawable/ic_save"
-            android:tint="@color/hub_icon" />
-
-        <TextView
-            android:id="@+id/text_hub_save"
-            style="@style/HubLabel"
-            android:text="@string/hub_save"
-            android:textColor="@color/hub_icon" />
-    </LinearLayout>
-
-    <LinearLayout
         android:id="@+id/btn_hub_close"
         style="@style/HubItem">
 

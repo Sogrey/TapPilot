@@ -1,7 +1,7 @@
 # TapPilot 开发状态交接文档（DEV-STATUS）
 
 > 维护约定：每个开发阶段（Dn）收尾或发版后更新本文件，随 docs 一并提交；新对话开场先读本文档。
-> 更新日期：2026-12-20 · 分支：dev/main 已推送 origin · 版本：v0.3.1
+> 更新日期：2026-12-20 · 分支：dev/main 已推送 origin · 版本：v0.3.2（本地待推）
 > 设计文档：`F:\github\sogrey\REA\TapPilot设计文档.md` · 逆向参考：`docs/overlay-reference.md`
 
 ---
@@ -13,15 +13,15 @@
 - 一句话：**TapPilot——无广告、无联网、无时长墙的 Android 自动点击器。**
 - 技术向：基于 AccessibilityService `dispatchGesture` 与 WindowManager 悬浮窗实现的本地化自动点击工具，支持多点序列、随机偏移防检测与脚本导入导出。
 
-## 2. 状态快照（2026-12-20，v0.3.1）
+## 2. 状态快照（2026-12-20，v0.3.2）
 
 | 项 | 状态 |
 |---|---|
-| 当前版本 | **0.3.1（versionCode 4）：用户实测三问题修复**；上一 tag v0.3.0 |
-| 分支 | dev/main 已推送 origin（2026-12-20），tag v0.3.1 已推 |
-| v0.3.1 修复 | ① 「新增事件」表单重做为 Material Outlined（圆角描边+浮动标签带单位）② 运行中失控三重修复（见踩坑 #10-#12）③ 控制条 40dp 史窄 + 紧凑化（格内边距 2dp、触达高 46dp，展开态高 1106→974px）|
-| v0.3.1 E2E | 装机实测通过：运行中长按展开✓；展开态点停止格→STOPPED/IDLE✓；收起态点 icon 停止→三态转移✓；运行锁定 7 格变暗 0.4✓；单测 16/16 绿 |
-| 用户实测遗留 | 三问题代码与 E2E 均已解决；已推送 GitHub（Sogrey/TapPilot），待真机复验 |
+| 当前版本 | **0.3.2（versionCode 5）：真机六问题修复**；上一 tag v0.3.1 |
+| 分支 | dev 含 v0.3.2；待合并 main + tag（未推送） |
+| v0.3.2 修复 | ① 列表点「启动」只开控制条不自动跑 ② 点位图标运行中 NOT_TOUCHABLE 穿透（空闲可拖/短按进编辑）③ 设置表单统一 Outlined ④ 控制条再紧凑（36dp/42dp/16dp icon）⑤ 添加流程重构：类型选择→拖拽定坐标→点图标调参数，坐标不输入 ⑥ 深色模式配色（values-night + drawable-night）⑦ 去掉「保存」按钮，全部修改实时自动落库 ⑧ 弹窗标题动态化（类型选择不再顶着「流程列表」）|
+| v0.3.2 E2E | 装机实测：列表启动不开跑✓；添加→类型选择（标题正确）→表单无坐标字段✓；确定后点位生成+重启仍在（自动落库）✓；运行中 marker NOT_TOUCHABLE✓；拨号盘穿透出 16 位数字✓；单测 16/16 绿 |
+| 用户实测遗留 | v0.3.1 三问题已修；v0.3.2 六问题已修+装机验证，待真机复验 |
 | 待办摘要 | ① JSON 导入导出 ② 录制回放评估 ③ V3 图色识别 |
 
 ## 3. 目录与模块地图
@@ -92,6 +92,10 @@ app/src/main/java/top/sogrey/tappilot/
 13. **收起态子视图吞点击**（v0.3.1 根因1，「点停止无效」）：installTouch 曾给「根+全部直接子项」挂触摸监听，但收起态 icon/label 不可点击且几乎占满整格，v.isClickable=false 导致 performClick 被吞。修复：只给 isClickable 子项挂监听，不可点击子项事件自然回落 root。悬浮层触摸分发改动时警惕「监听者吞事件链」。
 14. **selfHitGuard 拦截区为空 rect**（v0.3.1 根因2）：wm.addView 后立即 getLocationOnScreen 拿到的是（布局未完成）空 bounds，护栏从未拦到过任何手势。修复：view.post { applyRunningLock() }；拖动后也要 view.post { updateRailBounds() } 同步。改护栏/命中检测时，凡依赖视图坐标的一律 post 后取。
 15. **脚本注入手势与用户触摸流互斥**（v0.3.1 根因3）：运行中用户按住控制条 900ms，若与 dispatchGesture 注入（~800ms 周期）重叠，系统会 CANCEL 其一——实测运行中长按展开必失败、点停止间歇失效。修复：控制条 ACTION_DOWN 置 GesturePlayer.userTouching=true，脚本每手势前 awaitUserRelease()（上限 15s 防泄漏死等）。「控制条操作永远优先」的设计口径由此落地。诊断入口：TapPilotRunner tag 的 notifyState 日志可区分「点了没进 handler」与「状态机未迁移」。
+16. **getColor(android.R.attr.xxx) 崩溃**（v0.3.2）：Context.getColor 不支持 attr 资源 ID（Resources$NotFoundException #0x1010038），overlay 上下文里尤其高发。修复：颜色全部资源化（values/values-night 的 colors.xml），代码只 getColor(R.color.xxx)。
+17. **setRunMode 条件写反**（v0.3.2）：「期望可触摸 == 当前可触摸」应为「期望可触摸 == !（含 NOT_TOUCHABLE）」，写反后运行中根本没加 NOT_TOUCHABLE，点位穿透静默失效。改窗口 flag 的幂等判断时逐字对条件。
+18. **模拟器重装/force-stop 后无障碍服务被清**（v0.3.2 E2E）：每次 install -r + force-stop 后 enabled_accessibility_services 变 null，需重新 settings put + accessibility_enabled 1；且服务崩溃过一次后系统会禁用服务，重装修复后需重设。E2E 脚本开头固定补这条。
+19. **弹窗标题要与内容一致**（v0.3.2 用户反馈）：类型选择界面顶着「流程列表」标题。修复：FlowPanel setPanelTitle 随视图切换（类型选择/列表/编辑各自标题）；审计过其余弹窗（设置面板/编辑表单/删除确认）标题均准确。
 
 ## 8. 下一步路线图（按优先级）
 
@@ -108,5 +112,6 @@ app/src/main/java/top/sogrey/tappilot/
 | v0.2.0 | 2026-12-19 | D0-D2：基线 + Room 数据层 + 首页/编辑页 |
 | v0.3.0 | 2026-12-20 | D3+D4：悬浮层全家桶 + 9 事件类型 + DB v2 + E2E 修复（触达区放大/关闭 Toast） |
 | v0.3.1 | 2026-12-20 | 用户实测三问题：EventForm Outlined 重做；运行中失控三重修复（#13 子视图吞点击/#14 guard 空区/#15 注入冲突让路）；控制条 40dp 史窄 + 紧凑化（46dp 触达/2dp 边距） |
+| v0.3.2 | 2026-12-20 | 真机六问题：启动不自动跑/点位穿透/设置表单统一/控制条再紧凑/添加流程重构（类型→拖拽→参数）/深色模式；去保存按钮改实时自动落库；弹窗标题动态化（#16-#19） |
 
 > AI生成

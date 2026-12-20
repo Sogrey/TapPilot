@@ -10,8 +10,8 @@
 
     <ImageView
         android:id="@+id/img_collapsed_action"
-        android:layout_width="26dp"
-        android:layout_height="26dp"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
         android:contentDescription="@string/hub_run"
         android:padding="4dp"
         android:src="@drawable/ic_play"
@@ -19,7 +19,7 @@
 
     <TextView
         android:id="@+id/text_collapsed_action"
-        android:layout_width="26dp"
+        android:layout_width="22dp"
         android:layout_height="wrap_content"
         android:gravity="center"
         android:text="@string/hub_run"

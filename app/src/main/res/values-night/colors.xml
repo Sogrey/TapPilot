@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 深色模式配色：悬浮层文字/图标在深底上需提亮 -->
+<resources>
+    <color name="perm_ok">#8FA87E</color>
+    <color name="perm_warn">#D08A5A</color>
+    <color name="hub_icon">#B9C2AE</color>
+    <color name="hub_icon_stop">#E06A5A</color>
+    <color name="marker_fill">#E61C1C1C</color>
+    <color name="picker_paper">#FF1E1E1E</color>
+    <color name="picker_cross">#B9C2AE</color>
+    <color name="text_secondary">#9AA2A8</color>
+</resources>

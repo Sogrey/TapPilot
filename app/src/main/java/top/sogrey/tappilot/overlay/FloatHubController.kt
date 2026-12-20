@@ -97,6 +97,8 @@ class FloatHubController private constructor(context: Context) {
 
     private fun onRunnerStateChanged(state: RunState) {
         runningLocked = state == RunState.RUNNING || state == RunState.PAUSED
+        // 脚本运行时点位标记不可触摸：注入手势穿透到下层应用，不打到图标上（v0.3.2）
+        MarkerLayerController.get(appContext).setRunMode(runningLocked)
         when (state) {
             RunState.RUNNING, RunState.PAUSED -> {
                 // 运行中：确保收起（若在展开态启动，自动收起不算用户选择）
@@ -124,7 +126,7 @@ class FloatHubController private constructor(context: Context) {
         val lock = runningLocked
         if (expanded) {
             listOf(R.id.btn_hub_add, R.id.btn_hub_show, R.id.btn_hub_flow,
-                R.id.btn_hub_settings, R.id.btn_hub_save, R.id.btn_hub_close, R.id.btn_hub_collapse).forEach { id ->
+                R.id.btn_hub_settings, R.id.btn_hub_close, R.id.btn_hub_collapse).forEach { id ->
                 r.findViewById<View>(id)?.run { isEnabled = !lock; alpha = if (lock) 0.4f else 1f }
             }
         }
@@ -216,14 +218,13 @@ class FloatHubController private constructor(context: Context) {
         view.setOnClickListener { onRunAction() }
     }
 
-    /** 展开态 8 格点击绑定。 */
+    /** 展开态 7 格点击绑定（v0.3.2：去掉「保存」，修改实时自动落库）。 */
     private fun bindExpanded(view: View) {
         view.findViewById<View>(R.id.btn_hub_action)?.setOnClickListener { onRunAction() }
         view.findViewById<View>(R.id.btn_hub_add)?.setOnClickListener { openFlowPanel(addMode = true) }
         view.findViewById<View>(R.id.btn_hub_show)?.setOnClickListener { onToggleMarkers() }
         view.findViewById<View>(R.id.btn_hub_flow)?.setOnClickListener { openFlowPanel(addMode = false) }
         view.findViewById<View>(R.id.btn_hub_settings)?.setOnClickListener { onSettingsAction() }
-        view.findViewById<View>(R.id.btn_hub_save)?.setOnClickListener { onSaveAction() }
         view.findViewById<View>(R.id.btn_hub_close)?.setOnClickListener { onCloseAction() }
         view.findViewById<View>(R.id.btn_hub_collapse)?.setOnClickListener {
             userCollapsed = true
@@ -274,6 +275,7 @@ class FloatHubController private constructor(context: Context) {
             onChanged = { updated ->
                 working = updated
                 lastScript = updated
+                persistScript(updated)
                 refreshMarkers()
             },
             onEventAdded = {
@@ -287,6 +289,18 @@ class FloatHubController private constructor(context: Context) {
 
     /** 会话脚本（含未保存的编辑态）。 */
     private fun currentScript(): TapScript? = working ?: lastScript
+
+    /**
+     * 实时自动保存（v0.3.2 用户规格）：所有悬浮层修改——流程面板事件增删改、
+     * 点位拖动、脚本设置——均即时落库，不再需要「保存」按钮。
+     */
+    private fun persistScript(s: TapScript) {
+        if (s.id == 0L) return // 未落库的新建脚本不落
+        scope.launch {
+            runCatching { Repos.repository(appContext).update(s) }
+                .onFailure { android.util.Log.e("TapPilotHub", "persist failed", it) }
+        }
+    }
 
     // ---- 标记层（D4-4） ----
 
@@ -314,9 +328,27 @@ class FloatHubController private constructor(context: Context) {
     }
 
     private fun showMarkers(script: TapScript) {
-        MarkerLayerController.get(appContext).show(script) { order, x, y ->
-            onMarkerMoved(order, x, y)
-        }
+        MarkerLayerController.get(appContext).show(
+            script,
+            onMoved = { order, x, y -> onMarkerMoved(order, x, y) },
+            onTap = { order -> onMarkerTap(order) },
+        )
+    }
+
+    /** 点位图标短按：打开流程面板并进入该事件参数编辑。 */
+    private fun onMarkerTap(order: Int) {
+        val script = currentScript() ?: return
+        if (order !in script.points.indices) return
+        FlowPanelController.get(appContext).show(
+            script,
+            startInAddMode = false,
+            onChanged = { updated ->
+                working = updated
+                lastScript = updated
+                persistScript(updated)
+            },
+        )
+        FlowPanelController.get(appContext).editEvent(order)
     }
 
     /** 标记拖动：新坐标回写事件，同步会话脚本与流程面板列表。 */
@@ -329,6 +361,7 @@ class FloatHubController private constructor(context: Context) {
         } ?: return
         working = updated
         lastScript = updated
+        persistScript(updated)
         FlowPanelController.get(appContext).syncFromOutside(updated)
     }
 
@@ -343,7 +376,7 @@ class FloatHubController private constructor(context: Context) {
 
     // ---- 设置 / 保存 / 关闭（D4-5） ----
 
-    /** 「设置」：打开脚本级设置面板（用户规格：仅此脚本有效）。 */
+    /** 「设置」：打开脚本级设置面板（用户规格：仅此脚本有效）；确认即实时落库。 */
     private fun onSettingsAction() {
         val script = currentScript()
         if (script == null) {
@@ -353,26 +386,7 @@ class FloatHubController private constructor(context: Context) {
         SettingsPanelController.get(appContext).show(script) { updated ->
             working = updated
             lastScript = updated
-        }
-    }
-
-    /** 「保存」：把会话脚本（含未保存编辑：事件/标记拖动/设置）落库到「我的脚本」。 */
-    private fun onSaveAction() {
-        val script = currentScript()
-        if (script == null || script.id == 0L) {
-            Toast.makeText(appContext, R.string.hub_no_script, Toast.LENGTH_SHORT).show()
-            return
-        }
-        scope.launch {
-            runCatching { Repos.repository(appContext).update(script) }
-                .onSuccess {
-                    android.util.Log.i("TapPilotHub", "script #%d saved".format(script.id))
-                    Toast.makeText(appContext, R.string.hub_saved, Toast.LENGTH_SHORT).show()
-                }
-                .onFailure {
-                    android.util.Log.e("TapPilotHub", "save failed", it)
-                    Toast.makeText(appContext, R.string.hub_save_failed, Toast.LENGTH_SHORT).show()
-                }
+            persistScript(updated)
         }
     }
 
