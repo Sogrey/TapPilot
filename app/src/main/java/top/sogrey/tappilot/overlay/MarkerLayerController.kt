@@ -292,6 +292,9 @@ class MarkerLayerController private constructor(context: Context) {
             val c = sizePx / 2f
             val r = sizePx * 0.34f
 
+            // 徽标白底先画（最底层，不遮序号）——用户规格
+            drawBadgeBg(canvas, c, c, r)
+
             // 半透明纸底
             circlePaint.color = fillColor
             canvas.drawCircle(c, c, r, circlePaint)
@@ -311,21 +314,23 @@ class MarkerLayerController private constructor(context: Context) {
             val y = c - (textPaint.descent() + textPaint.ascent()) / 2f
             canvas.drawText(number.toString(), c, y, textPaint)
 
-            // 右下角文字徽标（圆内右下 1/4，超小号 + 白底）
-            drawBadge(canvas, c, c, r)
+            // 右下角文字徽标文字（背景已先画）
+            drawBadgeText(canvas, c, c, r)
         }
 
-        private fun drawBadge(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-            if (badge == MarkerBadge.NONE || badge == MarkerBadge.CLICK) return
-            val text = when (badge) {
-                MarkerBadge.DOUBLE -> "双"
-                MarkerBadge.LONG -> "长"
-                MarkerBadge.SWIPE_START -> "起"
-                MarkerBadge.SWIPE_END -> "终"
-                MarkerBadge.AREA -> "区"
-                MarkerBadge.MULTI -> "${fingerIndex}指"
-                else -> return
-            }
+        private fun badgeText(): String? = when (badge) {
+            MarkerBadge.DOUBLE -> "双"
+            MarkerBadge.LONG -> "长"
+            MarkerBadge.SWIPE_START -> "起"
+            MarkerBadge.SWIPE_END -> "终"
+            MarkerBadge.AREA -> "区"
+            MarkerBadge.MULTI -> "${fingerIndex}指"
+            else -> null
+        }
+
+        /** 徽标白底（最底层画，不遮序号）。 */
+        private fun drawBadgeBg(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+            val text = badgeText() ?: return
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = strokeColor; textAlign = Paint.Align.CENTER
                 textSize = 8f * density; isFakeBoldText = true
@@ -340,6 +345,18 @@ class MarkerLayerController private constructor(context: Context) {
                 bx + textW / 2f + pad, by + textH / 2f + pad,
                 badgeBgPaint,
             )
+        }
+
+        /** 徽标文字（顶层画，在圆和序号之上）。 */
+        private fun drawBadgeText(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+            val text = badgeText() ?: return
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = strokeColor; textAlign = Paint.Align.CENTER
+                textSize = 8f * density; isFakeBoldText = true
+            }
+            val bx = cx + r * 0.45f
+            val by = cy + r * 0.45f
+            val textH = tp.descent() - tp.ascent()
             canvas.drawText(text, bx, by + textH / 3f, tp)
         }
     }

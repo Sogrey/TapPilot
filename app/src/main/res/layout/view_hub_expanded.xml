@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  展开态：贴右边缘单列竖排控制条（用户规格 8 格）
-  运行/停止（共用一格，按状态切图标）、添加、显示、流程列表、设置、保存、关闭、收起
-  小圆角(3dp)、9sp 小字、icon 18dp，整条宽约 44dp，纵向紧凑（格内边距 2dp、触达高 46dp）尽量少遮挡屏幕可点区域
--->
+<!-- 展开态：贴右边缘单列竖排控制条（icon only，无文字——用户规格） -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="wrap_content"
@@ -23,12 +19,6 @@
             android:contentDescription="@string/hub_run"
             android:src="@drawable/ic_play"
             android:tint="@color/hub_icon" />
-
-        <TextView
-            android:id="@+id/text_hub_action"
-            style="@style/HubLabel"
-            android:text="@string/hub_run"
-            android:textColor="@color/hub_icon" />
     </LinearLayout>
 
     <LinearLayout
@@ -41,12 +31,6 @@
             android:contentDescription="@string/hub_add"
             android:src="@drawable/ic_add"
             android:tint="@color/hub_icon" />
-
-        <TextView
-            android:id="@+id/text_hub_add"
-            style="@style/HubLabel"
-            android:text="@string/hub_add"
-            android:textColor="@color/hub_icon" />
     </LinearLayout>
 
     <LinearLayout
@@ -59,12 +43,6 @@
             android:contentDescription="@string/hub_show"
             android:src="@drawable/ic_visibility"
             android:tint="@color/hub_icon" />
-
-        <TextView
-            android:id="@+id/text_hub_show"
-            style="@style/HubLabel"
-            android:text="@string/hub_show"
-            android:textColor="@color/hub_icon" />
     </LinearLayout>
 
     <LinearLayout
@@ -77,12 +55,6 @@
             android:contentDescription="@string/hub_flow"
             android:src="@drawable/ic_list"
             android:tint="@color/hub_icon" />
-
-        <TextView
-            android:id="@+id/text_hub_flow"
-            style="@style/HubLabel"
-            android:text="@string/hub_flow"
-            android:textColor="@color/hub_icon" />
     </LinearLayout>
 
     <LinearLayout
@@ -95,12 +67,6 @@
             android:contentDescription="@string/hub_settings"
             android:src="@drawable/ic_settings"
             android:tint="@color/hub_icon" />
-
-        <TextView
-            android:id="@+id/text_hub_settings"
-            style="@style/HubLabel"
-            android:text="@string/hub_settings"
-            android:textColor="@color/hub_icon" />
     </LinearLayout>
 
     <LinearLayout
@@ -113,12 +79,6 @@
             android:contentDescription="@string/hub_close"
             android:src="@drawable/ic_close"
             android:tint="@color/hub_icon_stop" />
-
-        <TextView
-            android:id="@+id/text_hub_close"
-            style="@style/HubLabel"
-            android:text="@string/hub_close"
-            android:textColor="@color/hub_icon_stop" />
     </LinearLayout>
 
     <LinearLayout
@@ -131,11 +91,5 @@
             android:contentDescription="@string/hub_collapse"
             android:src="@drawable/ic_collapse"
             android:tint="@color/hub_icon" />
-
-        <TextView
-            android:id="@+id/text_hub_collapse"
-            style="@style/HubLabel"
-            android:text="@string/hub_collapse"
-            android:textColor="@color/hub_icon" />
     </LinearLayout>
 </LinearLayout>

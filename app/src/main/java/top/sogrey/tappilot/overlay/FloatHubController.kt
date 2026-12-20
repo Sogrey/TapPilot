@@ -154,10 +154,6 @@ class FloatHubController private constructor(context: Context) {
                 setImageResource(if (running) R.drawable.ic_stop else R.drawable.ic_play)
                 setColorFilter(appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon))
             }
-            r.findViewById<TextView>(R.id.text_hub_action)?.apply {
-                setText(if (running) R.string.hub_stop else R.string.hub_run)
-                setTextColor(appContext.getColor(if (running) R.color.hub_icon_stop else R.color.hub_icon))
-            }
         } else {
             r.findViewById<ImageView>(R.id.img_collapsed_action)?.apply {
                 setImageResource(if (running) R.drawable.ic_stop else R.drawable.ic_play)
@@ -383,7 +379,6 @@ class FloatHubController private constructor(context: Context) {
             setColorFilter(color)
             setImageResource(if (markerVisible) R.drawable.ic_visibility else R.drawable.ic_visibility_off)
         }
-        r.findViewById<TextView>(R.id.text_hub_show)?.setTextColor(color)
     }
 
     // ---- 设置 / 保存 / 关闭（D4-5） ----
