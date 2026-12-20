@@ -44,6 +44,7 @@
     <string name="script_no_points">该脚本还没有点位，先添加点位再启动</string>
     <string name="script_edit_wip">编辑页将在 D2-3 落地</string>
     <string name="script_running">「%1$s」开始运行</string>
+    <string name="script_rail_opened">控制条已打开，点「运行」开始</string>
     <string name="cancel">取消</string>
     <string name="delete">删除</string>
 
@@ -116,15 +117,11 @@
     <string name="hub_marker_on">事件标记：开（标记层 D4-4 接入）</string>
     <string name="hub_marker_off">事件标记：关（标记层 D4-4 接入）</string>
     <string name="hub_wip_flow">「流程列表」面板将在 D4-3 接入</string>
-    <string name="hub_wip_settings">「设置」面板将在 D4-5 接入</string>
-    <string name="hub_wip_save">「保存」将在 D4-5 接入</string>
-
     <!-- D4-3 流程面板 -->
     <string name="flow_panel_title">流程列表</string>
+    <string name="type_picker_title">选择事件类型</string>
     <string name="flow_empty">暂无事件。点下方「添加事件」创建，或长按条目拖动排序。</string>
 
-    <!-- D4-5 设置面板 / 保存 -->
+    <!-- D4-5 设置面板 -->
     <string name="settings_panel_title">脚本设置（仅本脚本）</string>
-    <string name="hub_saved">已保存到「我的脚本」</string>
-    <string name="hub_save_failed">保存失败，请重试</string>
 </resources>

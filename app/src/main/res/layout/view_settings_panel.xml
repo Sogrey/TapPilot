@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 悬浮设置面板：仅当前脚本有效的全局配置（名称/循环/间隔/抖动） -->
+<!-- 悬浮设置面板：仅当前脚本有效的全局配置（名称/循环/间隔/抖动），表单与事件表单统一 Outlined 风格 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_flow_panel"
@@ -19,7 +20,7 @@
             android:layout_weight="1"
             android:text="@string/settings_panel_title"
             android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:textColor="@color/hub_icon" />
+            android:textColor="?attr/colorOnSurface" />
 
         <ImageView
             android:id="@+id/btn_set_close"
@@ -42,14 +43,21 @@
             android:minWidth="280dp"
             android:orientation="vertical">
 
-            <EditText
-                android:id="@+id/edit_set_name"
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/til_set_name"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:hint="@string/edit_name_hint"
-                android:inputType="text"
-                android:maxLines="1"
-                android:textColor="@color/hub_icon" />
+                app:startIconDrawable="@drawable/ic_edit_name">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/edit_set_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="text"
+                    android:maxLines="1" />
+            </com.google.android.material.textfield.TextInputLayout>
 
             <TextView
                 android:layout_width="wrap_content"
@@ -57,7 +65,7 @@
                 android:layout_marginTop="10dp"
                 android:text="@string/edit_loop_mode"
                 android:textAppearance="?attr/textAppearanceLabelMedium"
-                android:textColor="@color/hub_icon" />
+                android:textColor="?attr/colorOnSurface" />
 
             <RadioGroup
                 android:id="@+id/group_set_loop"
@@ -84,42 +92,70 @@
                     android:text="@string/loop_infinite" />
             </RadioGroup>
 
-            <EditText
-                android:id="@+id/edit_set_loop_count"
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/til_set_loop_count"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:hint="@string/edit_loop_count"
-                android:inputType="number"
-                android:maxLines="1"
-                android:textColor="@color/hub_icon" />
+                app:startIconDrawable="@drawable/ic_loop">
 
-            <EditText
-                android:id="@+id/edit_set_interval"
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/edit_set_loop_count"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="number"
+                    android:maxLines="1" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/til_set_interval"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:hint="@string/edit_interval"
-                android:inputType="number"
-                android:maxLines="1"
-                android:textColor="@color/hub_icon" />
+                app:startIconDrawable="@drawable/ic_timer">
 
-            <EditText
-                android:id="@+id/edit_set_jitter_radius"
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/edit_set_interval"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="number"
+                    android:maxLines="1" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/til_set_jitter_radius"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:hint="@string/edit_jitter_radius"
-                android:inputType="number"
-                android:maxLines="1"
-                android:textColor="@color/hub_icon" />
+                app:startIconDrawable="@drawable/ic_jitter">
 
-            <EditText
-                android:id="@+id/edit_set_jitter_interval"
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/edit_set_jitter_radius"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="number"
+                    android:maxLines="1" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/til_set_jitter_interval"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:hint="@string/edit_jitter_interval"
-                android:inputType="number"
-                android:maxLines="1"
-                android:textColor="@color/hub_icon" />
+                app:startIconDrawable="@drawable/ic_jitter_interval">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/edit_set_jitter_interval"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="number"
+                    android:maxLines="1" />
+            </com.google.android.material.textfield.TextInputLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"

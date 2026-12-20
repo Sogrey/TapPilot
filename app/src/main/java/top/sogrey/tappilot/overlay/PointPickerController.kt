@@ -14,6 +14,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import top.sogrey.tappilot.R
 
 /**
  * 十字准星选点层（参考原包 GetPointView 结构：getPoint 与触控分离防遮挡）。
@@ -59,7 +60,7 @@ class PointPickerController private constructor(context: Context) {
         }
 
         val root = FrameLayout(appContext).apply {
-            setBackgroundColor(0x4D000000) // 30% 黑
+            setBackgroundColor(0x4D000000) // 30% 黑（深浅通用遮罩）
         }
         root.addView(crosshair, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -116,13 +117,13 @@ class PointPickerController private constructor(context: Context) {
         private var cy = 0f
 
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFF4F1E8.toInt()
+            color = context.getColor(R.color.picker_cross)
             strokeWidth = 3f * resources.displayMetrics.density
             strokeCap = Paint.Cap.ROUND
         }
         private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            color = 0xFFB03A2E.toInt()
+            color = context.getColor(R.color.hub_icon_stop)
             strokeWidth = 2.5f * resources.displayMetrics.density
         }
 

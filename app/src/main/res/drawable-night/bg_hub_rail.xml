@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 贴边窄条底（深色）：小圆角(3dp)、高不透明度夜纸色 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#E61C1C1C" />
+    <stroke android:width="1dp" android:color="#5E6E54" />
+    <corners android:radius="3dp" />
+</shape>

@@ -38,13 +38,15 @@ class MarkerLayerController private constructor(context: Context) {
 
     private val markers = mutableListOf<Marker>()
     private var onMovedRef: ((Int, Float, Float) -> Unit)? = null
+    private var onTapRef: ((Int) -> Unit)? = null
 
     val isShown: Boolean get() = markers.isNotEmpty()
 
     /** 按脚本当前事件集重建标记。 */
-    fun show(script: TapScript, onMoved: (order: Int, x: Float, y: Float) -> Unit) {
+    fun show(script: TapScript, onMoved: (order: Int, x: Float, y: Float) -> Unit, onTap: ((Int) -> Unit)? = null) {
         clear()
         onMovedRef = onMoved
+        onTapRef = onTap
         script.points
             .filter { it.type.hasPosition() }
             .forEach { point -> addMarker(point, script) }
@@ -91,7 +93,24 @@ class MarkerLayerController private constructor(context: Context) {
         markers.add(Marker(point.order, view, lp))
     }
 
-    /** 拖动标记 = 平移窗口；松手把窗口中心换算回事件坐标并回调。 */
+    /**
+     * 运行态切换（v0.3.2）：脚本运行时标记不可触摸——注入手势必须穿透到下层应用，
+     * 不能打到点位图标上（用户实测遮挡）；空闲态恢复可拖拽微调。
+     */
+    fun setRunMode(running: Boolean) {
+        markers.forEach { m ->
+            val lp = m.lp
+            val wantTouch = !running // 期望：可触摸（空闲） vs 不可触摸（运行）
+            val currentlyTouchable = (lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) == 0
+            if (wantTouch == currentlyTouchable) return@forEach
+            if (wantTouch) lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            else lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            runCatching { wm.updateViewLayout(m.view, lp) }
+                .onFailure { android.util.Log.e("TapPilotMarker", "setRunMode update failed", it) }
+        }
+    }
+
+    /** 拖动标记 = 平移窗口；松手把窗口中心换算回事件坐标并回调。短按（非拖动）= 打开该事件参数编辑。 */
     @SuppressLint("ClickableViewAccessibility")
     private fun attachDrag(view: View, lp: WindowManager.LayoutParams, order: Int) {
         var downRawX = 0f
@@ -135,6 +154,9 @@ class MarkerLayerController private constructor(context: Context) {
                             lp.x + view.width / 2f,
                             lp.y + view.height / 2f,
                         )
+                    } else if (event.actionMasked == MotionEvent.ACTION_UP) {
+                        // 短按点位图标 = 打开该事件参数编辑（v0.3.2 用户规格）
+                        onTapRef?.invoke(order)
                     }
                     true
                 }
@@ -151,7 +173,7 @@ class MarkerLayerController private constructor(context: Context) {
         val sizePx: Int = (32 * density).toInt()
 
         private val strokeColor = context.getColor(R.color.hub_icon)
-        private val fillColor = 0xE6F4F1E8.toInt()
+        private val fillColor = context.getColor(R.color.marker_fill)
 
         private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL_AND_STROKE
