@@ -350,8 +350,8 @@ class MarkerLayerController private constructor(context: Context) {
                 color = strokeColor; textAlign = Paint.Align.CENTER
                 textSize = 8f * density; isFakeBoldText = true
             }
-            val bx = cx + r * 0.7f
-            val by = cy + r * 0.7f
+            val bx = cx + r * 0.5f
+            val by = cy + r * 0.5f
             val textH = tp.descent() - tp.ascent()
             canvas.drawText(text, bx, by + textH / 3f, tp)
         }
