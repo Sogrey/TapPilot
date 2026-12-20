@@ -218,6 +218,8 @@ class MarkerLayerController private constructor(context: Context) {
                             .coerceIn(0, dm.heightPixels - view.height)
                         runCatching { wm.updateViewLayout(view, lp) }
                             .onFailure { android.util.Log.e("TapPilotMarker", "update marker failed", it) }
+                        // 拖动中连线实时跟随（用户规格：连线始终起点指向终点）
+                        updateLineFor(order, fieldX, fieldY, lp.x + view.width / 2f, lp.y + view.height / 2f)
                     }
                     true
                 }
@@ -354,6 +356,12 @@ class MarkerLayerController private constructor(context: Context) {
             canvas.drawLine(c, c + inner, c, c + outer, tickPaint)
             canvas.drawLine(c - outer, c, c - inner, c, tickPaint)
             canvas.drawLine(c + inner, c, c + outer, c, tickPaint)
+
+            // 圆环描边：跳过右下 1/4 段（约 20°~70°），给徽标让位——避免图案重叠（用户规格）
+            val rect = android.graphics.RectF(c - r, c - r, c + r, c + r)
+            if (pressHighlight) ringPaint.strokeWidth = 3.5f * density else ringPaint.strokeWidth = 2 * density
+            ringPaint.color = if (pressHighlight) Color.rgb(0xB0, 0x3A, 0x2E) else strokeColor
+            canvas.drawArc(rect, 70f, 310f, false, ringPaint)
 
             // 序号
             val y = c - (textPaint.descent() + textPaint.ascent()) / 2f
