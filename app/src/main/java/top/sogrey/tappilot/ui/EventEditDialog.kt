@@ -18,7 +18,8 @@ object EventEditDialog {
         defaultDelayMs: Long,
         onConfirm: (point: TapPoint, index: Int) -> Unit,
     ) {
-        val form = EventForm.build(context, initial, defaultDelayMs)
+        // 新建事件才显示类型选择；编辑既有事件类型已定（顶部以「类型：X」提示）
+        val form = EventForm.build(context, initial, defaultDelayMs, showTypeSelector = initial == null)
         AlertDialog.Builder(context)
             .setTitle(
                 if (initial == null) context.getString(R.string.dlg_event_title_new)

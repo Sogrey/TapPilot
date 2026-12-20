@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 悬浮控制条紧凑样式（v0.3.2 再紧凑）：单格 36dp 宽、42dp 触达高度，icon 16dp、标签 9sp、格内边距 1dp -->
+<!-- 悬浮控制条紧凑样式（v0.3.2 终版）：单格 36dp 宽、36dp 触达高度，icon 16dp、标签 9sp、格内边距 0.5dp -->
 <resources>
     <style name="HubItem">
         <item name="android:layout_width">36dp</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:minHeight">42dp</item>
+        <item name="android:minHeight">36dp</item>
         <item name="android:orientation">vertical</item>
         <item name="android:gravity">center</item>
-        <item name="android:paddingTop">1dp</item>
-        <item name="android:paddingBottom">1dp</item>
+        <item name="android:paddingTop">0.5dp</item>
+        <item name="android:paddingBottom">0.5dp</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
         <item name="android:background">?attr/selectableItemBackground</item>
