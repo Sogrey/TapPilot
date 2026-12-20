@@ -147,6 +147,7 @@ class MarkerLayerController private constructor(context: Context) {
         canvasView = view
         canvasLp = lp
         view.rebuild(markers, lines)
+        view.post { view.invalidate() } // 确保布局完成后重绘
     }
 
     /** 所有标记的外接矩形。 */

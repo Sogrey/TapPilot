@@ -316,8 +316,8 @@ class FloatHubController private constructor(context: Context) {
             showMarkers(script)
         } else {
             MarkerLayerController.get(appContext).clear()
+            refreshShowButton()
         }
-        refreshShowButton()
     }
 
     /** 标记层刷新：不可见时不动；可见时按当前脚本重建。 */
@@ -339,6 +339,7 @@ class FloatHubController private constructor(context: Context) {
             runCatching { wm.removeView(r) }
             addRail(expandedState = expanded)
         }
+        refreshShowButton() // 在新 rail 上刷新图标
     }
 
     /** 点位图标短按：打开流程面板并进入该事件参数编辑。 */
@@ -385,7 +386,10 @@ class FloatHubController private constructor(context: Context) {
         val r = rail ?: return
         if (!expanded) return
         val color = appContext.getColor(if (markerVisible) R.color.perm_ok else R.color.hub_icon)
-        r.findViewById<ImageView>(R.id.img_hub_show)?.setColorFilter(color)
+        r.findViewById<ImageView>(R.id.img_hub_show)?.apply {
+            setColorFilter(color)
+            setImageResource(if (markerVisible) R.drawable.ic_visibility else R.drawable.ic_visibility_off)
+        }
         r.findViewById<TextView>(R.id.text_hub_show)?.setTextColor(color)
     }
 
