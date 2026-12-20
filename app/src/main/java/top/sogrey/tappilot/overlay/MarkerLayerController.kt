@@ -329,10 +329,10 @@ class MarkerLayerController private constructor(context: Context) {
         /** 徽标白底（最底层画，不遮序号）。背景宽高 = 主圆半径，贴边对齐右下。 */
         private fun drawBadgeBg(canvas: Canvas, cx: Float, cy: Float, r: Float) {
             val text = badgeText() ?: return
-            // 背景宽高 = 圆半径，中心在圆内右下（参考图：半压圆边缘）
+            // 背景宽高 = 圆半径的一半（缩小，与主圆尺寸协调）
             val bx = cx + r * 0.7f
             val by = cy + r * 0.7f
-            val half = r / 2f
+            val half = r * 0.25f
             canvas.drawRect(
                 bx - half, by - half,
                 bx + half, by + half,
