@@ -50,6 +50,10 @@ class FlowPanelController private constructor(context: Context) {
     private var currentForm: EventForm? = null
     private var onEventAdded: (() -> Unit)? = null
     private var typePicker: LinearLayout? = null
+    private var editSwitcher: LinearLayout? = null
+    private var switcherPrev: android.widget.Button? = null
+    private var switcherTitle: android.widget.TextView? = null
+    private var switcherNext: android.widget.Button? = null
 
     val isShown: Boolean get() = panel != null
 
@@ -286,6 +290,11 @@ class FlowPanelController private constructor(context: Context) {
 
         // 面板标题即「编辑事件 N」（内部标题行冗余，不再重复设置）
         setPanelTitle(appContext.getString(R.string.dlg_event_title_edit, index + 1))
+        p.findViewById<View>(R.id.text_flow_edit_title)?.visibility = View.GONE
+        // 左上角事件切换器（用户规格：编辑中可切换流程列表中其他事件继续编辑）
+        ensureEditSwitcher(p)
+        switcherTitle?.text = appContext.getString(R.string.dlg_event_title_edit, index + 1) +
+            " · " + events[index].type.label
         p.findViewById<android.view.ViewGroup>(R.id.flow_form_host)?.apply {
             removeAllViews()
             addView(
@@ -299,6 +308,51 @@ class FlowPanelController private constructor(context: Context) {
         p.findViewById<View>(R.id.layout_flow_list)?.visibility = View.GONE
         p.findViewById<View>(R.id.btn_flow_add)?.visibility = View.GONE
         setFocusable(true)
+    }
+
+    /**
+     * 事件切换（用户规格，参考同类项目编辑窗左上角切换器）：
+     * 自动保存当前编辑 → 切到上一个/下一个事件继续编辑（循环）。
+     */
+    private fun switchEvent(delta: Int) {
+        val form = currentForm ?: return
+        if (editingIndex !in events.indices) return
+        events[editingIndex] = form.readPoint(editingIndex).copy(order = editingIndex)
+        val target = (editingIndex + delta).mod(events.size)
+        startEdit(target)
+        commit()
+    }
+
+    /** 编辑窗顶部切换行：上/下一个事件切换 + 当前事件标题。 */
+    private fun ensureEditSwitcher(p: View) {
+        val root = p.findViewById<android.view.ViewGroup>(R.id.layout_flow_edit) ?: return
+        if (editSwitcher != null) return
+        val density = p.resources.displayMetrics.density
+        val row = LinearLayout(p.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, (density * 4).toInt())
+        }
+        switcherPrev = android.widget.Button(p.context).apply {
+            text = "‹ " + p.context.getString(R.string.edit_event_prev)
+            setOnClickListener { switchEvent(-1) }
+        }
+        switcherTitle = android.widget.TextView(p.context).apply {
+            textSize = 14f
+            setTextColor(p.context.getColor(R.color.hub_icon))
+            setPadding((density * 8).toInt(), 0, (density * 8).toInt(), 0)
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            maxLines = 1
+        }
+        switcherNext = android.widget.Button(p.context).apply {
+            text = p.context.getString(R.string.edit_event_next) + " ›"
+            setOnClickListener { switchEvent(1) }
+        }
+        row.addView(switcherPrev, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(switcherTitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        row.addView(switcherNext, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(row, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        editSwitcher = row
     }
 
     private fun confirmEdit() {

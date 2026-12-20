@@ -78,6 +78,8 @@
     <string name="dlg_pick_type_title">选择事件类型</string>
     <string name="dlg_event_title_new">新增事件</string>
     <string name="dlg_event_title_edit">编辑事件 %1$d</string>
+    <string name="edit_event_prev">上一个</string>
+    <string name="edit_event_next">下一个</string>
     <string name="form_type_prefix">类型：</string>
     <string name="field_x">X 坐标</string>
     <string name="field_y">Y 坐标</string>
