@@ -298,10 +298,11 @@ class MarkerLayerController private constructor(context: Context) {
             // 半透明纸底
             circlePaint.color = fillColor
             canvas.drawCircle(c, c, r, circlePaint)
-            // 完整圆环
+            // 3/4 圆弧（跳过右下 1/4，给徽标白底让位）
             if (pressHighlight) ringPaint.strokeWidth = 3.5f * density else ringPaint.strokeWidth = 2f * density
             ringPaint.color = if (pressHighlight) Color.rgb(0xB0, 0x3A, 0x2E) else strokeColor
-            canvas.drawCircle(c, c, r, ringPaint)
+            val rectF = android.graphics.RectF(c - r, c - r, c + r, c + r)
+            canvas.drawArc(rectF, 90f, 270f, false, ringPaint)
 
             // 十字刻线
             val inner = r * 0.55f; val outer = r * 1.25f
