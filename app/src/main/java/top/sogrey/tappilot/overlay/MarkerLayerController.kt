@@ -301,10 +301,10 @@ class MarkerLayerController private constructor(context: Context) {
         }
 
         private fun drawBadge(canvas: Canvas, cx: Float, cy: Float, r: Float, m: VisualMarker) {
-            val br = r * 0.55f // 徽标半径
-            // 徽标在圆外右下角（参考图：圆外、只轻微邻接）
-            val bx = cx + r + br
-            val by = cy + r + br
+            val br = r * 0.42f // 徽标半径（缩小，紧贴圆）
+            // 徽标在圆外右下角（参考图：圆外、轻微邻接）
+            val bx = cx + r + br * 0.3f
+            val by = cy + r + br * 0.3f
             if (m.badge == MarkerBadge.NONE || m.badge == MarkerBadge.CLICK) return
             // 白底圆（双击不要白底，只要两个点）
             if (m.badge != MarkerBadge.DOUBLE) {
@@ -383,8 +383,6 @@ class MarkerLayerController private constructor(context: Context) {
                         m.y = dragStartY + (y - downRawY)
                         // 连线实时跟随
                         updateLineFor(dragOrder, dragField, m.x, m.y)
-                        // 标记接近窗口边缘时扩大窗口
-                        ensureWindowCovers(m)
                         invalidate()
                     }
                     return true
@@ -394,6 +392,8 @@ class MarkerLayerController private constructor(context: Context) {
                     if (m != null) {
                         if (dragging) {
                             onMovedRef?.invoke(dragOrder, dragField, m.x, m.y)
+                            // 松手后扩展窗口（不在拖动中调，避免打断触摸序列）
+                            ensureWindowCovers(m)
                         } else {
                             onTapRef?.invoke(dragOrder)
                         }
