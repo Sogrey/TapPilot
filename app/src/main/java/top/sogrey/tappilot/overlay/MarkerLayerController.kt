@@ -124,19 +124,66 @@ class MarkerLayerController private constructor(context: Context) {
             (canvasView as MarkerCanvasView).rebuild(markers, lines)
             return
         }
+        if (markers.isEmpty()) return
         val dm = appContext.resources.displayMetrics
         val view = MarkerCanvasView(appContext)
+        // 窗口只覆盖标记 bounding box + padding，不全屏（否则拦截所有触摸）
+        val bounds = computeBounds()
+        val pad = (50 * dm.density).toInt()
         val lp = WindowManager.LayoutParams(
-            dm.widthPixels, dm.heightPixels,
+            (bounds.width() + pad * 2).toInt().coerceAtLeast(1),
+            (bounds.height() + pad * 2).toInt().coerceAtLeast(1),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.TOP or Gravity.START }
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (bounds.left - pad).toInt()
+            y = (bounds.top - pad).toInt()
+        }
         runCatching { wm.addView(view, lp) }
             .onFailure { android.util.Log.e("TapPilotMarker", "addView canvas failed", it) }
         canvasView = view
         canvasLp = lp
         view.rebuild(markers, lines)
+    }
+
+    /** 所有标记的外接矩形。 */
+    private fun computeBounds(): android.graphics.RectF {
+        if (markers.isEmpty()) return android.graphics.RectF(0f, 0f, 1f, 1f)
+        var l = Float.MAX_VALUE; var t = Float.MAX_VALUE
+        var r = Float.MIN_VALUE; var b = Float.MIN_VALUE
+        markers.forEach { m ->
+            l = minOf(l, m.x); t = minOf(t, m.y)
+            r = maxOf(r, m.x); b = maxOf(b, m.y)
+        }
+        val pad = 44f * appContext.resources.displayMetrics.density
+        return android.graphics.RectF(l - pad, t - pad, r + pad, b + pad)
+    }
+
+    /** 拖动后检查是否需要扩大窗口（标记接近边缘时）。 */
+    private fun ensureWindowCovers(marker: VisualMarker) {
+        val view = canvasView ?: return
+        val lp = canvasLp ?: return
+        val dm = appContext.resources.displayMetrics
+        val pad = 44f * dm.density
+        val left = lp.x.toFloat()
+        val top = lp.y.toFloat()
+        val right = left + lp.width
+        val bottom = top + lp.height
+        var needUpdate = false
+        var newLeft = lp.x; var newTop = lp.y; var newRight = lp.x + lp.width; var newBottom = lp.y + lp.height
+        if (marker.x - pad < left) { newLeft = (marker.x - pad).toInt(); needUpdate = true }
+        if (marker.y - pad < top) { newTop = (marker.y - pad).toInt(); needUpdate = true }
+        if (marker.x + pad > right) { newRight = (marker.x + pad).toInt(); needUpdate = true }
+        if (marker.y + pad > bottom) { newBottom = (marker.y + pad).toInt(); needUpdate = true }
+        if (needUpdate) {
+            lp.x = newLeft.toInt(); lp.y = newTop.toInt()
+            lp.width = (newRight - newLeft).coerceAtLeast(1)
+            lp.height = (newBottom - newTop).coerceAtLeast(1)
+            runCatching { wm.updateViewLayout(view, lp) }
+        }
     }
 
     /** 运行态切换：运行时标记不可触摸（手势穿透），空闲时可拖拽。 */
@@ -325,6 +372,8 @@ class MarkerLayerController private constructor(context: Context) {
                         m.y = dragStartY + (y - downRawY)
                         // 连线实时跟随
                         updateLineFor(dragOrder, dragField, m.x, m.y)
+                        // 标记接近窗口边缘时扩大窗口
+                        ensureWindowCovers(m)
                         invalidate()
                     }
                     return true
