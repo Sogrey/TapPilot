@@ -17,19 +17,19 @@ import top.sogrey.tappilot.data.model.TapPoint
 /**
  * 事件参数表单（应用内对话框与悬浮流程面板共用）。
  *
- * v0.3.2 用户规格：坐标不在此表单输入——由点位图标拖拽决定（MarkerLayer），
- * 表单只调「类型 + 行为参数」，全部参数有默认值。
+ * v0.3.2 用户规格：坐标不在此表单输入——由点位图标拖拽决定（MarkerLayer）。
+ * showTypeSelector=false（编辑既有事件）：类型已定，只配行为参数。
  */
 class EventForm private constructor(
     private val context: Context,
     private val start: TapPoint,
+    private val showTypeSelector: Boolean = true,
 ) {
 
     /** 装进宿主容器的根视图（ScrollView）。 */
     val view: View
 
-    private var currentType = start.type
-    private val typeGroup: RadioGroup
+    private val currentType = start.type
     private val fieldContainer: LinearLayout
 
     init {
@@ -43,37 +43,38 @@ class EventForm private constructor(
             setPadding(0, (density * 10).toInt(), 0, (density * 4).toInt())
         }
 
-        // 类型选择：竖排（RadioGroup 横排不折行，9 项会溢出屏幕）
-        typeGroup = RadioGroup(context).apply {
-            orientation = RadioGroup.VERTICAL
-        }
-        ActionType.entries.forEach { type ->
-            typeGroup.addView(RadioButton(context).apply {
-                text = type.label
-                id = ViewIds.forType(type)
-                isChecked = type == start.type
-            })
-        }
-
         fieldContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
         rebuildFields(currentType)
 
-        typeGroup.setOnCheckedChangeListener { _, checkedId ->
-            currentType = ViewIds.toType(checkedId)
-            rebuildFields(currentType)
+        val formContent = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            if (showTypeSelector) {
+                // 类型选择：竖排（RadioGroup 横排不折行，9 项会溢出屏幕）
+                val typeGroup = RadioGroup(context).apply {
+                    orientation = RadioGroup.VERTICAL
+                }
+                ActionType.entries.forEach { type ->
+                    typeGroup.addView(RadioButton(context).apply {
+                        text = type.label
+                        id = ViewIds.forType(type)
+                        isChecked = type == start.type
+                    })
+                }
+                typeGroup.setOnCheckedChangeListener { _, checkedId ->
+                    rebuildFields(ViewIds.toType(checkedId))
+                }
+                addView(sectionTitle(context.getString(R.string.field_type_label)))
+                addView(typeGroup)
+            }
+            addView(sectionTitle(context.getString(R.string.field_param_label)))
+            addView(fieldContainer)
         }
 
         view = ScrollView(context).apply {
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(pad, pad / 2, pad, 0)
-                addView(sectionTitle(context.getString(R.string.field_type_label)))
-                addView(typeGroup)
-                addView(sectionTitle(context.getString(R.string.field_param_label)))
-                addView(fieldContainer)
-            })
+            addView(formContent)
         }
     }
 
@@ -170,10 +171,15 @@ class EventForm private constructor(
     }
 
     companion object {
-        /** 构建表单。initial=null 时以屏幕中心、CLICK、默认延时起步。 */
-        fun build(context: Context, initial: TapPoint?, defaultDelayMs: Long): EventForm {
+        /** 构建表单。showTypeSelector=false（编辑既有事件）：类型已定，只配行为参数。 */
+        fun build(
+            context: Context,
+            initial: TapPoint?,
+            defaultDelayMs: Long,
+            showTypeSelector: Boolean = false,
+        ): EventForm {
             val start = initial ?: defaultPoint(context, defaultDelayMs)
-            return EventForm(context, start)
+            return EventForm(context, start, showTypeSelector)
         }
 
         /** 新增事件初始点：屏幕中心 + 指定类型 + 默认参数（v0.3.2，坐标由拖拽调整）。 */

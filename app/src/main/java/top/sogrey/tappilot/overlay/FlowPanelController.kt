@@ -101,7 +101,7 @@ class FlowPanelController private constructor(context: Context) {
         val dm = realMetrics()
         val window = WindowManager.LayoutParams(
             (dm.widthPixels * 0.78f).toInt(),
-            (dm.heightPixels * 0.66f).toInt(),
+            (dm.heightPixels * 0.7f).toInt(),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
@@ -156,11 +156,25 @@ class FlowPanelController private constructor(context: Context) {
         ActionType.entries.forEach { type ->
             picker.addView(android.widget.Button(view.context).apply {
                 text = type.label
-                setOnClickListener { startEdit(-1, presetType = type) }
+                setOnClickListener { startAddEvent(type) }
             })
         }
         (view as? ViewGroup)?.addView(picker)
         typePicker = picker
+    }
+
+    /**
+     * 选定类型即创建事件（v0.3.2 用户规格）：面板直接关闭，屏幕上出现点位图标
+     * 由用户拖拽定坐标；点图标后再弹参数窗（类型不再显示）。
+     */
+    private fun startAddEvent(type: ActionType) {
+        val current = working ?: return
+        val point = EventForm.defaultForNew(viewContextForForm(), type, current.globalIntervalMs)
+        events.add(point.copy(order = events.size))
+        commit()
+        runCatching { onEventAdded?.invoke() }
+            .onFailure { android.util.Log.e("TapPilotFlow", "onEventAdded callback failed", it) }
+        dismiss()
     }
 
     private fun showTypePicker() {
@@ -260,23 +274,20 @@ class FlowPanelController private constructor(context: Context) {
         p.findViewById<View>(R.id.btn_flow_add)?.visibility = View.VISIBLE
     }
 
-    private fun startEdit(index: Int, presetType: ActionType = ActionType.CLICK) {
+    private fun startEdit(index: Int) {
         val current = working ?: return
         val p = panel ?: return
+        if (index !in events.indices) return
         editingIndex = index
 
-        val initial = when {
-            index in events.indices -> events[index]
-            // 新增：从类型选择进来，坐标取屏幕中心（用户随后拖点位图标调整）
-            else -> EventForm.defaultForNew(p.context, presetType, current.globalIntervalMs)
-        }
-        val form = EventForm.build(viewContextForForm(), initial, current.globalIntervalMs)
+        // 编辑既有事件：类型已定，只配行为参数（showTypeSelector=false）
+        val form = EventForm.build(viewContextForForm(), events[index], current.globalIntervalMs, showTypeSelector = false)
         currentForm = form
 
         p.findViewById<TextView>(R.id.text_flow_edit_title)?.setText(
-            if (index in events.indices) appContext.getString(R.string.dlg_event_title_edit, index + 1)
-            else appContext.getString(R.string.dlg_event_title_new)
+            appContext.getString(R.string.dlg_event_title_edit, index + 1)
         )
+        setPanelTitle(appContext.getString(R.string.dlg_event_title_edit, index + 1))
         p.findViewById<android.view.ViewGroup>(R.id.flow_form_host)?.apply {
             removeAllViews()
             addView(
@@ -295,15 +306,10 @@ class FlowPanelController private constructor(context: Context) {
     private fun confirmEdit() {
         val form = currentForm ?: return showList()
         val point = form.readPoint(editingIndex)
-        val isNew = editingIndex !in events.indices
         if (editingIndex in events.indices) {
             events[editingIndex] = point.copy(order = editingIndex)
-        } else {
-            events.add(point.copy(order = events.size))
         }
         commit()
-        if (isNew) runCatching { onEventAdded?.invoke() }
-            .onFailure { android.util.Log.e("TapPilotFlow", "onEventAdded callback failed", it) }
         showList()
     }
 
