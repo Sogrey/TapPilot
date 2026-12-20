@@ -295,7 +295,10 @@ class MarkerLayerController private constructor(context: Context) {
             // 徽标白底先画（最底层，不遮序号）——用户规格
             drawBadgeBg(canvas, c, c, r)
 
-            // 3/4 圆弧（跳过右下 1/4，给徽标白底让位）——无填充，背景透明
+            // 半透明纸底填充
+            circlePaint.color = fillColor
+            canvas.drawCircle(c, c, r, circlePaint)
+            // 3/4 圆弧（跳过右下 1/4，给徽标白底让位）
             if (pressHighlight) ringPaint.strokeWidth = 3.5f * density else ringPaint.strokeWidth = 2f * density
             ringPaint.color = if (pressHighlight) Color.rgb(0xB0, 0x3A, 0x2E) else strokeColor
             val rectF = android.graphics.RectF(c - r, c - r, c + r, c + r)
