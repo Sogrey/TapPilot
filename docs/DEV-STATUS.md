@@ -96,6 +96,7 @@ app/src/main/java/top/sogrey/tappilot/
 17. **setRunMode 条件写反**（v0.3.2）：「期望可触摸 == 当前可触摸」应为「期望可触摸 == !（含 NOT_TOUCHABLE）」，写反后运行中根本没加 NOT_TOUCHABLE，点位穿透静默失效。改窗口 flag 的幂等判断时逐字对条件。
 18. **模拟器重装/force-stop 后无障碍服务被清**（v0.3.2 E2E）：每次 install -r + force-stop 后 enabled_accessibility_services 变 null，需重新 settings put + accessibility_enabled 1；且服务崩溃过一次后系统会禁用服务，重装修复后需重设。E2E 脚本开头固定补这条。
 19. **弹窗标题要与内容一致**（v0.3.2 用户反馈）：类型选择界面顶着「流程列表」标题。修复：FlowPanel setPanelTitle 随视图切换（类型选择/列表/编辑各自标题）；审计过其余弹窗（设置面板/编辑表单/删除确认）标题均准确。
+20. **类型选择面板空白**（v0.3.2 用户反馈根因）：dismiss() 未复位 typePicker——面板关闭重建后 addTypePicker 见其非空直接早退，但旧 picker 已脱离层级，新面板拿不到选择器，showTypePicker 只改旧视图 → 新面板空白。复现路径：开过面板（类型选择或列表）→ 关闭 → 再点【添加】。修复：dismiss() 复位 typePicker + addTypePicker 检测 parent 强制重建。教训：程序化添加的子视图随宿主重建时必须有复位路径。
 
 ## 8. 下一步路线图（按优先级）
 
