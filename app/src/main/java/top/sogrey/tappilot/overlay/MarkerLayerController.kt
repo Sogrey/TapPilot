@@ -172,16 +172,15 @@ class MarkerLayerController private constructor(context: Context) {
 
     /**
      * 拖动标记后同步对应连线端点（用户规格：拖点位连线跟着更新）。
-     * fieldX=X/Y = 起点端点；X2/Y2 = 终点端点。
+     * fieldX=X = 起点端点（整点更新）；X2 = 终点端点（整点更新）——必须两个坐标都更新，
+     * 只更一个会导致连线端点悬空（v0.3.2 实测 bug）。
      */
     private fun updateLineFor(order: Int, fieldX: CoordField, fieldY: CoordField, x: Float, y: Float) {
         val idx = lineOrders[order] ?: return
         val (a, b) = lines[idx]
         lines[idx] = when (fieldX) {
-            CoordField.X -> (x to y) to b
-            CoordField.Y -> (a.first to y) to b
-            CoordField.X2 -> a to (x to b.second)
-            CoordField.Y2 -> a to (b.first to y)
+            CoordField.X, CoordField.Y -> (x to y) to b
+            CoordField.X2, CoordField.Y2 -> a to (x to y)
         }
         (lineLayer as? LineCanvas)?.redraw(lines)
     }
