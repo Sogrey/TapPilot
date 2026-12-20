@@ -32,6 +32,7 @@ class MarkerLayerController private constructor(context: Context) {
 
     private class Marker(
         val order: Int,
+        val type: ActionType,
         val view: View,
         val lp: WindowManager.LayoutParams,
     )
@@ -67,7 +68,7 @@ class MarkerLayerController private constructor(context: Context) {
     // ---- 单个标记 ----
 
     private fun addMarker(point: TapPoint, script: TapScript) {
-        val view = MarkerView(appContext, point.order + 1)
+        val view = MarkerView(appContext, point.order + 1, point.type, point.fingerCount)
         val size = view.sizePx
 
         val lp = WindowManager.LayoutParams(
@@ -90,7 +91,7 @@ class MarkerLayerController private constructor(context: Context) {
                 android.util.Log.e("TapPilotMarker", "addView marker#%d failed".format(point.order), it)
                 return
             }
-        markers.add(Marker(point.order, view, lp))
+        markers.add(Marker(point.order, point.type, view, lp))
     }
 
     /**
@@ -167,10 +168,10 @@ class MarkerLayerController private constructor(context: Context) {
 
     // ---- 标记视图：序号圆标 + 十字刻线 ----
 
-    private class MarkerView(context: Context, val number: Int) : View(context) {
+    private class MarkerView(context: Context, val number: Int, val type: ActionType, val fingerCount: Int) : View(context) {
 
         private val density = resources.displayMetrics.density
-        val sizePx: Int = (32 * density).toInt()
+        val sizePx: Int = (44 * density).toInt()
 
         private val strokeColor = context.getColor(R.color.hub_icon)
         private val fillColor = context.getColor(R.color.marker_fill)
@@ -193,6 +194,15 @@ class MarkerLayerController private constructor(context: Context) {
             textAlign = Paint.Align.CENTER
             textSize = 13 * density
             isFakeBoldText = true
+        }
+        private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = strokeColor
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+        private val badgeFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = strokeColor
         }
 
         /** 按下时高亮（加粗环线），提示拖动中。 */
@@ -225,6 +235,53 @@ class MarkerLayerController private constructor(context: Context) {
             // 序号
             val y = c - (textPaint.descent() + textPaint.ascent()) / 2f
             canvas.drawText(number.toString(), c, y, textPaint)
+
+            // 右下角类型标识（用户规格：不同事件类型一眼区别，参考同类项目图标设计）
+            drawTypeBadge(canvas, c, r)
+        }
+
+        /** 右下角小标识区分事件类型：双圈=双击 / 「长」=长按 / 小三角=滑动 / 「N指」=多指 / 小方块=区域。 */
+        private fun drawTypeBadge(canvas: Canvas, c: Float, r: Float) {
+            val bx = c + r * 0.85f
+            val by = c + r * 0.85f
+            val s = 3.2f * density
+            when (type) {
+                ActionType.DOUBLE_CLICK -> {
+                    val savedWidth = ringPaint.strokeWidth
+                    ringPaint.strokeWidth = 1.2f * density
+                    ringPaint.color = strokeColor
+                    canvas.drawCircle(bx, by, s, ringPaint)
+                    canvas.drawCircle(bx, by, s * 0.55f, ringPaint)
+                    ringPaint.strokeWidth = savedWidth
+                }
+                ActionType.LONG_PRESS -> {
+                    badgeTextPaint.textSize = 9f * density
+                    badgeTextPaint.textAlign = Paint.Align.CENTER
+                    canvas.drawText("长", bx, by + 3f * density, badgeTextPaint)
+                }
+                ActionType.SWIPE -> {
+                    val path = android.graphics.Path().apply {
+                        moveTo(bx - s, by - s * 0.6f)
+                        lineTo(bx + s, by)
+                        lineTo(bx - s, by + s * 0.6f)
+                        close()
+                    }
+                    badgeFillPaint.color = strokeColor
+                    canvas.drawPath(path, badgeFillPaint)
+                }
+                ActionType.MULTI_CLICK -> {
+                    badgeTextPaint.textSize = 8f * density
+                    badgeTextPaint.textAlign = Paint.Align.CENTER
+                    canvas.drawText("${fingerCount}指", bx, by + 3f * density, badgeTextPaint)
+                }
+                ActionType.AREA_CLICK -> {
+                    badgeFillPaint.color = strokeColor
+                    canvas.drawRect(bx - s, by - s, bx + s, by + s, badgeFillPaint)
+                }
+                ActionType.CLICK, ActionType.DELAY, ActionType.BACK, ActionType.HOME -> {
+                    // 单击无标识；DELAY/BACK/HOME 无坐标不显示
+                }
+            }
         }
     }
 
