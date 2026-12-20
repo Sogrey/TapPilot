@@ -68,6 +68,14 @@ class EventForm private constructor(
                 }
                 addView(sectionTitle(context.getString(R.string.field_type_label)))
                 addView(typeGroup)
+            } else {
+                // 编辑既有事件：类型已定，顶部明确告诉用户当前是什么事件（用户规格）
+                addView(android.widget.TextView(context).apply {
+                    text = context.getString(R.string.form_type_prefix) + start.type.label
+                    textSize = 15f
+                    setTextColor(context.getColor(R.color.hub_icon))
+                    setPadding(0, 0, 0, (density * 6).toInt())
+                })
             }
             addView(sectionTitle(context.getString(R.string.field_param_label)))
             addView(fieldContainer)
@@ -91,7 +99,6 @@ class EventForm private constructor(
                 this.tag = tag
                 if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
                 setSingleLine()
-                textSize = 15f
             }
             fieldContainer.addView(layout, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = (density * 4).toInt(); bottomMargin = (density * 4).toInt()

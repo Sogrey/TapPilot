@@ -284,9 +284,7 @@ class FlowPanelController private constructor(context: Context) {
         val form = EventForm.build(viewContextForForm(), events[index], current.globalIntervalMs, showTypeSelector = false)
         currentForm = form
 
-        p.findViewById<TextView>(R.id.text_flow_edit_title)?.setText(
-            appContext.getString(R.string.dlg_event_title_edit, index + 1)
-        )
+        // 面板标题即「编辑事件 N」（内部标题行冗余，不再重复设置）
         setPanelTitle(appContext.getString(R.string.dlg_event_title_edit, index + 1))
         p.findViewById<android.view.ViewGroup>(R.id.flow_form_host)?.apply {
             removeAllViews()
