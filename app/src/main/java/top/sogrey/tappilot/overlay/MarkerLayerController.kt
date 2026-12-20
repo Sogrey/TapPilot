@@ -45,6 +45,8 @@ class MarkerLayerController private constructor(context: Context) {
 
     private val markers = mutableListOf<Marker>()
     private val lines = mutableListOf<Pair<Pair<Float, Float>, Pair<Float, Float>>>()
+    /** 滑动事件 order → 连线索引（拖动时同步端点用）。 */
+    private val lineOrders = mutableMapOf<Int, Int>()
     private var onMovedRef: ((Int, CoordField, Float, Float) -> Unit)? = null
     private var onTapRef: ((Int) -> Unit)? = null
     private var lineLayer: View? = null
@@ -97,9 +99,13 @@ class MarkerLayerController private constructor(context: Context) {
     private fun addPointMarkers(point: TapPoint) {
         when (point.type) {
             ActionType.SWIPE -> {
+                // 默认终点在屏幕内合适位置（起点右下偏移），避免跑出屏幕
+                val endX = if (point.x2 > 10f) point.x2 else point.x + 200f
+                val endY = if (point.y2 > 10f) point.y2 else point.y + 200f
                 addMarker(point.order, MarkerBadge.SWIPE_START, point.x, point.y, CoordField.X, CoordField.Y)
-                addMarker(point.order, MarkerBadge.SWIPE_END, point.x2, point.y2, CoordField.X2, CoordField.Y2)
-                lines += (point.x to point.y) to (point.x2 to point.y2)
+                addMarker(point.order, MarkerBadge.SWIPE_END, endX, endY, CoordField.X2, CoordField.Y2)
+                lines += (point.x to point.y) to (endX to endY)
+                lineOrders[point.order] = lines.size - 1
             }
             ActionType.MULTI_CLICK -> {
                 // 多指：围绕中心散开 N 个点，右下角显示手指序号（用户规格，参考同类项目）
@@ -164,6 +170,22 @@ class MarkerLayerController private constructor(context: Context) {
         markers.add(Marker(order, badge, view, lp, fieldX))
     }
 
+    /**
+     * 拖动标记后同步对应连线端点（用户规格：拖点位连线跟着更新）。
+     * fieldX=X/Y = 起点端点；X2/Y2 = 终点端点。
+     */
+    private fun updateLineFor(order: Int, fieldX: CoordField, fieldY: CoordField, x: Float, y: Float) {
+        val idx = lineOrders[order] ?: return
+        val (a, b) = lines[idx]
+        lines[idx] = when (fieldX) {
+            CoordField.X -> (x to y) to b
+            CoordField.Y -> (a.first to y) to b
+            CoordField.X2 -> a to (x to b.second)
+            CoordField.Y2 -> a to (b.first to y)
+        }
+        (lineLayer as? LineCanvas)?.redraw(lines)
+    }
+
     /** 拖动标记 = 平移窗口；松手把窗口中心换算回事件坐标并回调。短按 = 打开该事件参数编辑。 */
     @SuppressLint("ClickableViewAccessibility")
     private fun attachDrag(view: View, lp: WindowManager.LayoutParams, order: Int, fieldX: CoordField, fieldY: CoordField) {
@@ -203,7 +225,11 @@ class MarkerLayerController private constructor(context: Context) {
                     (view as? MarkerView)?.pressHighlight = false
                     view.invalidate()
                     if (event.actionMasked == MotionEvent.ACTION_UP && dragging) {
-                        onMovedRef?.invoke(order, fieldX, lp.x + view.width / 2f, lp.y + view.height / 2f)
+                        val nx = lp.x + view.width / 2f
+                        val ny = lp.y + view.height / 2f
+                        // 拖完即更新对应连线端点（用户规格：拖点位连线跟着更新）
+                        updateLineFor(order, fieldX, fieldY, nx, ny)
+                        onMovedRef?.invoke(order, fieldX, nx, ny)
                     } else if (event.actionMasked == MotionEvent.ACTION_UP) {
                         onTapRef?.invoke(order)
                     }
@@ -240,8 +266,8 @@ class MarkerLayerController private constructor(context: Context) {
     private class LineCanvas(context: Context, lines: List<Pair<Pair<Float, Float>, Pair<Float, Float>>>) : View(context) {
         private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 3f * resources.displayMetrics.density
-            color = 0xFF7A9B6E.toInt()
+            strokeWidth = 6f * resources.displayMetrics.density
+            color = 0x667A9B6E.toInt() // 半透明橄榄绿：加宽 + 透明度提高
             strokeCap = Paint.Cap.ROUND
         }
         private var current = lines
@@ -337,16 +363,18 @@ class MarkerLayerController private constructor(context: Context) {
             drawBadge(canvas, c, r)
         }
 
-        /** 徽标：右下角 1/4 区域、白底圆、icon 化。 */
+        /** 徽标：右下角 1/4 区域、白底圆（双击除外——只要两个点）、icon 化。 */
         private fun drawBadge(canvas: Canvas, c: Float, r: Float) {
             val b = when (badge) {
                 MarkerBadge.NONE, MarkerBadge.CLICK -> return
                 else -> c + r * 0.55f
             }
             val br = r * 0.62f // 徽标半径：约 1/4 面积
-            // 白底 + 描边
-            canvas.drawCircle(b, b, br, badgeBgPaint)
-            canvas.drawCircle(b, b, br, badgeRingPaint)
+            if (badge != MarkerBadge.DOUBLE) {
+                // 白底 + 描边（双击只要两个点，不要多余的圈）
+                canvas.drawCircle(b, b, br, badgeBgPaint)
+                canvas.drawCircle(b, b, br, badgeRingPaint)
+            }
             when (badge) {
                 MarkerBadge.SWIPE_START -> {
                     // 实心小三角（起点）
@@ -363,9 +391,9 @@ class MarkerLayerController private constructor(context: Context) {
                     canvas.drawRect(b - br * 0.45f, b - br * 0.45f, b + br * 0.45f, b + br * 0.45f, badgeFillPaint)
                 }
                 MarkerBadge.DOUBLE -> {
-                    // 双小圆点（双击）
-                    canvas.drawCircle(b - br * 0.3f, b, br * 0.26f, badgeFillPaint)
-                    canvas.drawCircle(b + br * 0.3f, b, br * 0.26f, badgeFillPaint)
+                    // 双点小徽标（用户规格：不要白底圆，只留两个点）
+                    canvas.drawCircle(b - br * 0.32f, b, br * 0.24f, badgeFillPaint)
+                    canvas.drawCircle(b + br * 0.32f, b, br * 0.24f, badgeFillPaint)
                 }
                 MarkerBadge.LONG -> {
                     // 长按：竖线 + 底线（pause icon）
