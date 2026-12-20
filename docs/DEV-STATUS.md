@@ -1,7 +1,7 @@
 # TapPilot 开发状态交接文档（DEV-STATUS）
 
 > 维护约定：每个开发阶段（Dn）收尾或发版后更新本文件，随 docs 一并提交；新对话开场先读本文档。
-> 更新日期：2026-12-20 · 分支：dev/main 已推送 origin · 版本：v0.3.2（本地待推）
+> 更新日期：2026-12-20 · 分支：dev/main 已推送 origin · 版本：v0.3.2 已发布
 > 设计文档：`F:\github\sogrey\REA\TapPilot设计文档.md` · 逆向参考：`docs/overlay-reference.md`
 
 ---
