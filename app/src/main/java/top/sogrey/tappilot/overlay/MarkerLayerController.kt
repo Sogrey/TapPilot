@@ -121,7 +121,8 @@ class MarkerLayerController private constructor(context: Context) {
 
     private fun showCanvas() {
         if (canvasView != null) {
-            (canvasView as MarkerCanvasView).rebuild(markers, lines)
+            val v = canvasView as MarkerCanvasView
+            v.rebuild(markers, lines, canvasLp?.x?.toFloat() ?: 0f, canvasLp?.y?.toFloat() ?: 0f)
             return
         }
         if (markers.isEmpty()) return
@@ -146,7 +147,7 @@ class MarkerLayerController private constructor(context: Context) {
             .onFailure { android.util.Log.e("TapPilotMarker", "addView canvas failed", it) }
         canvasView = view
         canvasLp = lp
-        view.rebuild(markers, lines)
+        view.rebuild(markers, lines, lp.x.toFloat(), lp.y.toFloat())
         view.post { view.invalidate() } // 确保布局完成后重绘
     }
 
@@ -231,11 +232,15 @@ class MarkerLayerController private constructor(context: Context) {
         private var currentMarkers = listOf<VisualMarker>()
         private var currentLines = listOf<Pair<Pair<Float, Float>, Pair<Float, Float>>>()
         private var running = false
+        private var offsetX = 0f
+        private var offsetY = 0f
 
-        /** 重建数据 + 重绘。 */
-        fun rebuild(markers: List<VisualMarker>, lines: List<Pair<Pair<Float, Float>, Pair<Float, Float>>>) {
+        /** 重建数据 + 重绘。offsetX/offsetY = 窗口在屏幕上的左上角坐标。 */
+        fun rebuild(markers: List<VisualMarker>, lines: List<Pair<Pair<Float, Float>, Pair<Float, Float>>>, ox: Float = 0f, oy: Float = 0f) {
             currentMarkers = markers
             currentLines = lines
+            offsetX = ox
+            offsetY = oy
             invalidate()
         }
 
@@ -248,9 +253,9 @@ class MarkerLayerController private constructor(context: Context) {
         }
 
         override fun onDraw(canvas: Canvas) {
-            // 连线（先画，在标记下层）
+            // 连线（先画，在标记下层）——坐标减去窗口偏移
             currentLines.forEach { (a, b) ->
-                canvas.drawLine(a.first, a.second, b.first, b.second, linePaint)
+                canvas.drawLine(a.first - offsetX, a.second - offsetY, b.first - offsetX, b.second - offsetY, linePaint)
             }
             // 标记
             currentMarkers.forEach { m ->
@@ -259,8 +264,8 @@ class MarkerLayerController private constructor(context: Context) {
         }
 
         private fun drawMarker(canvas: Canvas, m: VisualMarker) {
-            val c = m.x
-            val cy = m.y
+            val c = m.x - offsetX
+            val cy = m.y - offsetY
             val r = markerSize * 0.34f
             val centerX = c
             val centerY = cy
