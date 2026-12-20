@@ -179,6 +179,8 @@ class MarkerLayerController private constructor(context: Context) {
                             .coerceIn(0, dm.heightPixels - view.height)
                         runCatching { wm.updateViewLayout(view, lp) }
                             .onFailure { android.util.Log.e("TapPilotMarker", "update marker failed", it) }
+                        // 拖动中连线实时跟随
+                        updateLineFor(order, field, lp.x + view.width / 2f, lp.y + view.height / 2f)
                     }
                     true
                 }
