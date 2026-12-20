@@ -164,26 +164,24 @@ class MarkerLayerController private constructor(context: Context) {
         return android.graphics.RectF(l - pad, t - pad, r + pad, b + pad)
     }
 
-    /** 拖动后检查是否需要扩大窗口（标记接近边缘时）。 */
+    /** 拖动后检查是否需要扩大窗口（只扩右/下，不移原点——否则画布整体跳）。 */
     private fun ensureWindowCovers(marker: VisualMarker) {
         val view = canvasView ?: return
         val lp = canvasLp ?: return
         val dm = appContext.resources.displayMetrics
         val pad = 44f * dm.density
-        val left = lp.x.toFloat()
-        val top = lp.y.toFloat()
-        val right = left + lp.width
-        val bottom = top + lp.height
+        val right = lp.x + lp.width
+        val bottom = lp.y + lp.height
         var needUpdate = false
-        var newLeft = lp.x; var newTop = lp.y; var newRight = lp.x + lp.width; var newBottom = lp.y + lp.height
-        if (marker.x - pad < left) { newLeft = (marker.x - pad).toInt(); needUpdate = true }
-        if (marker.y - pad < top) { newTop = (marker.y - pad).toInt(); needUpdate = true }
-        if (marker.x + pad > right) { newRight = (marker.x + pad).toInt(); needUpdate = true }
-        if (marker.y + pad > bottom) { newBottom = (marker.y + pad).toInt(); needUpdate = true }
+        if (marker.x + pad > right) {
+            lp.width = ((marker.x + pad) - lp.x).toInt().coerceAtLeast(1)
+            needUpdate = true
+        }
+        if (marker.y + pad > bottom) {
+            lp.height = ((marker.y + pad) - lp.y).toInt().coerceAtLeast(1)
+            needUpdate = true
+        }
         if (needUpdate) {
-            lp.x = newLeft.toInt(); lp.y = newTop.toInt()
-            lp.width = (newRight - newLeft).coerceAtLeast(1)
-            lp.height = (newBottom - newTop).coerceAtLeast(1)
             runCatching { wm.updateViewLayout(view, lp) }
         }
     }
@@ -273,11 +271,10 @@ class MarkerLayerController private constructor(context: Context) {
             // 半透明纸底
             circlePaint.color = fillColor
             canvas.drawCircle(centerX, centerY, r, circlePaint)
-            // 3/4 圆弧（跳过右下 70°~310°→310°+70°=380°，即 70° 开始 310° 扫过）
+            // 完整圆环（徽标在圆外，不需要缺口）
             ringPaint.strokeWidth = 2f * density
             ringPaint.color = strokeColor
-            val rect = RectF(centerX - r, centerY - r, centerX + r, centerY + r)
-            canvas.drawArc(rect, 70f, 310f, false, ringPaint)
+            canvas.drawCircle(centerX, centerY, r, ringPaint)
 
             // 十字刻线
             val inner = r * 0.55f
@@ -296,12 +293,12 @@ class MarkerLayerController private constructor(context: Context) {
         }
 
         private fun drawBadge(canvas: Canvas, cx: Float, cy: Float, r: Float, m: VisualMarker) {
-            val b = when (m.badge) {
-                MarkerBadge.NONE, MarkerBadge.CLICK -> return
-                else -> cx + r * 0.55f to cy + r * 0.55f
-            }
-            val (bx, by) = b
-            val br = r * 0.62f
+            val br = r * 0.55f // 徽标半径
+            // 徽标在圆外右下角（参考图：圆外、只轻微邻接）
+            val bx = cx + r + br
+            val by = cy + r + br
+            if (m.badge == MarkerBadge.NONE || m.badge == MarkerBadge.CLICK) return
+            // 白底圆（双击不要白底，只要两个点）
             if (m.badge != MarkerBadge.DOUBLE) {
                 canvas.drawCircle(bx, by, br, badgeBgPaint)
                 canvas.drawCircle(bx, by, br, badgeRingPaint)
