@@ -330,7 +330,7 @@ class FloatHubController private constructor(context: Context) {
     private fun showMarkers(script: TapScript) {
         MarkerLayerController.get(appContext).show(
             script,
-            onMoved = { order, x, y -> onMarkerMoved(order, x, y) },
+            onMoved = { order, field, x, y -> onMarkerMoved(order, field, x, y) },
             onTap = { order -> onMarkerTap(order) },
         )
     }
@@ -351,12 +351,21 @@ class FloatHubController private constructor(context: Context) {
         FlowPanelController.get(appContext).editEvent(order)
     }
 
-    /** 标记拖动：新坐标回写事件，同步会话脚本与流程面板列表。 */
-    private fun onMarkerMoved(order: Int, x: Float, y: Float) {
+    /**
+     * 标记拖动：新坐标回写对应字段（滑动终点/多指点位都按各自字段），
+     * 同步会话脚本与流程面板列表。
+     */
+    private fun onMarkerMoved(order: Int, field: top.sogrey.tappilot.overlay.MarkerLayerController.CoordField, x: Float, y: Float) {
         val updated = currentScript()?.let { s ->
             if (order !in s.points.indices) return@let null
             val points = s.points.toMutableList()
-            points[order] = points[order].copy(x = x, y = y)
+            val p = points[order]
+            points[order] = when (field) {
+                top.sogrey.tappilot.overlay.MarkerLayerController.CoordField.X -> p.copy(x = x, y = y)
+                top.sogrey.tappilot.overlay.MarkerLayerController.CoordField.Y -> p.copy(y = y)
+                top.sogrey.tappilot.overlay.MarkerLayerController.CoordField.X2 -> p.copy(x2 = x, y2 = y)
+                top.sogrey.tappilot.overlay.MarkerLayerController.CoordField.Y2 -> p.copy(y2 = y)
+            }
             s.copy(points = points)
         } ?: return
         working = updated

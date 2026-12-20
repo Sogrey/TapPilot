@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Path
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -17,81 +18,61 @@ import top.sogrey.tappilot.data.model.TapScript
 
 /**
  * 事件位置标记层（D4-4）：
- * - 每个带坐标的事件在屏幕上其 (x,y) 处绘制一个「序号圆标 + 十字刻线」标记；
- * - 标记可拖动，松手即把新位置回写该事件（手动微调点位）；
+ * - 每个带坐标的事件在屏幕上其 (x,y) 处绘制「序号十字准星」标记，可拖动微调；
+ * - 滑动事件显示起点（三角徽标）+ 终点（方块徽标）两个点，中间连线；
+ * - 多指点击按手指数散开多个点，右下角显示手指序号（1..N）；
+ * - 徽标占标记右下角约 1/4 区域、白底描边，任意背景上可读；
  * - 由控制条「显示」开关显隐；添加事件后默认展示。
- *
- * 实现要点：每个标记是独立的 TYPE_APPLICATION_OVERLAY 窗口，
- * 窗口仅覆盖标记自身大小（拖动只作用于标记，不挡屏幕其余区域）；
- * FLAG_LAYOUT_IN_SCREEN 使窗口坐标即绝对屏幕坐标，与脚本记录的点位一致。
  */
 class MarkerLayerController private constructor(context: Context) {
 
     private val appContext = context.applicationContext
     private val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
+    /** 一个可视点：事件序号 + 徽标角色（起点/终点/单点/多指第 i 指）。 */
     private class Marker(
         val order: Int,
-        val type: ActionType,
+        val badge: MarkerBadge,
         val view: View,
         val lp: WindowManager.LayoutParams,
+        /** 拖动时回写事件的哪个坐标字段（x/y/x2/y2）。 */
+        val coordField: CoordField,
     )
 
+    private enum class MarkerBadge { CLICK, SWIPE_START, SWIPE_END, AREA, DOUBLE, LONG, MULTI, NONE }
+    /** 拖动时回写事件的哪个坐标字段（X/Y/X2/Y2），公开供宿主引用。 */
+    enum class CoordField { X, Y, X2, Y2 }
+
     private val markers = mutableListOf<Marker>()
-    private var onMovedRef: ((Int, Float, Float) -> Unit)? = null
+    private val lines = mutableListOf<Pair<Pair<Float, Float>, Pair<Float, Float>>>()
+    private var onMovedRef: ((Int, CoordField, Float, Float) -> Unit)? = null
     private var onTapRef: ((Int) -> Unit)? = null
+    private var lineLayer: View? = null
 
     val isShown: Boolean get() = markers.isNotEmpty()
 
     /** 按脚本当前事件集重建标记。 */
-    fun show(script: TapScript, onMoved: (order: Int, x: Float, y: Float) -> Unit, onTap: ((Int) -> Unit)? = null) {
+    fun show(script: TapScript, onMoved: (order: Int, field: CoordField, x: Float, y: Float) -> Unit, onTap: ((Int) -> Unit)? = null) {
         clear()
         onMovedRef = onMoved
         onTapRef = onTap
-        script.points
-            .filter { it.type.hasPosition() }
-            .forEach { point -> addMarker(point, script) }
+        script.points.forEach { point -> addPointMarkers(point) }
+        showLineLayer()
     }
 
-    /** 事件集变化（增删改/排序）后刷新标记：位置序号与脚本同步。没显示时不动。 */
+    /** 事件集变化（增删改/排序）后刷新标记。没显示时不动。 */
     fun refresh(script: TapScript) {
         if (!isShown) return
-        show(script, onMovedRef ?: { _, _, _ -> })
+        show(script, onMovedRef ?: { _, _, _, _ -> }, onTapRef)
     }
 
     fun clear() {
         markers.forEach { m -> runCatching { wm.removeView(m.view) } }
         markers.clear()
+        lines.clear()
+        lineLayer?.let { runCatching { wm.removeView(it) } }
+        lineLayer = null
         onMovedRef = null
-    }
-
-    // ---- 单个标记 ----
-
-    private fun addMarker(point: TapPoint, script: TapScript) {
-        val view = MarkerView(appContext, point.order + 1, point.type, point.fingerCount)
-        val size = view.sizePx
-
-        val lp = WindowManager.LayoutParams(
-            size, size,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = (point.x - size / 2f).toInt()
-            y = (point.y - size / 2f).toInt()
-        }
-
-        attachDrag(view, lp, point.order)
-
-        runCatching { wm.addView(view, lp) }
-            .onFailure {
-                android.util.Log.e("TapPilotMarker", "addView marker#%d failed".format(point.order), it)
-                return
-            }
-        markers.add(Marker(point.order, point.type, view, lp))
     }
 
     /**
@@ -111,9 +92,81 @@ class MarkerLayerController private constructor(context: Context) {
         }
     }
 
-    /** 拖动标记 = 平移窗口；松手把窗口中心换算回事件坐标并回调。短按（非拖动）= 打开该事件参数编辑。 */
+    // ---- 事件 → 可视点 ----
+
+    private fun addPointMarkers(point: TapPoint) {
+        when (point.type) {
+            ActionType.SWIPE -> {
+                addMarker(point.order, MarkerBadge.SWIPE_START, point.x, point.y, CoordField.X, CoordField.Y)
+                addMarker(point.order, MarkerBadge.SWIPE_END, point.x2, point.y2, CoordField.X2, CoordField.Y2)
+                lines += (point.x to point.y) to (point.x2 to point.y2)
+            }
+            ActionType.MULTI_CLICK -> {
+                // 多指：围绕中心散开 N 个点，右下角显示手指序号（用户规格，参考同类项目）
+                val n = point.fingerCount.coerceIn(2, 5)
+                val spread = 14f * appContext.resources.displayMetrics.density
+                for (i in 0 until n) {
+                    val angle = Math.PI.toFloat() * i / n
+                    val ox = point.x + kotlin.math.cos(angle) * spread
+                    val oy = point.y + kotlin.math.sin(angle) * spread
+                    addMarker(point.order, MarkerBadge.MULTI, ox, oy, CoordField.X, CoordField.Y, fingerIndex = i + 1)
+                }
+            }
+            else -> {
+                if (point.type.hasPosition()) {
+                    addMarker(point.order, badgeFor(point.type), point.x, point.y, CoordField.X, CoordField.Y)
+                }
+            }
+        }
+    }
+
+    private fun badgeFor(type: ActionType): MarkerBadge = when (type) {
+        ActionType.SWIPE -> MarkerBadge.NONE // 滑动已拆双点
+        ActionType.DOUBLE_CLICK -> MarkerBadge.DOUBLE
+        ActionType.LONG_PRESS -> MarkerBadge.LONG
+        ActionType.MULTI_CLICK -> MarkerBadge.NONE // 多指已拆多点
+        ActionType.AREA_CLICK -> MarkerBadge.AREA
+        else -> MarkerBadge.CLICK
+    }
+
+    private fun addMarker(
+        order: Int,
+        badge: MarkerBadge,
+        x: Float,
+        y: Float,
+        fieldX: CoordField,
+        fieldY: CoordField,
+        fingerIndex: Int = 0,
+    ) {
+        val view = MarkerView(appContext, order + 1, badge, fingerIndex)
+        val size = view.sizePx
+
+        val lp = WindowManager.LayoutParams(
+            size, size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            this.x = (x - size / 2f).toInt()
+            this.y = (y - size / 2f).toInt()
+        }
+
+        attachDrag(view, lp, order, fieldX, fieldY)
+
+        runCatching { wm.addView(view, lp) }
+            .onFailure {
+                android.util.Log.e("TapPilotMarker", "addView marker#%d failed".format(order), it)
+                return
+            }
+        markers.add(Marker(order, badge, view, lp, fieldX))
+    }
+
+    /** 拖动标记 = 平移窗口；松手把窗口中心换算回事件坐标并回调。短按 = 打开该事件参数编辑。 */
     @SuppressLint("ClickableViewAccessibility")
-    private fun attachDrag(view: View, lp: WindowManager.LayoutParams, order: Int) {
+    private fun attachDrag(view: View, lp: WindowManager.LayoutParams, order: Int, fieldX: CoordField, fieldY: CoordField) {
         var downRawX = 0f
         var downRawY = 0f
         var startLpX = 0
@@ -150,13 +203,8 @@ class MarkerLayerController private constructor(context: Context) {
                     (view as? MarkerView)?.pressHighlight = false
                     view.invalidate()
                     if (event.actionMasked == MotionEvent.ACTION_UP && dragging) {
-                        onMovedRef?.invoke(
-                            order,
-                            lp.x + view.width / 2f,
-                            lp.y + view.height / 2f,
-                        )
+                        onMovedRef?.invoke(order, fieldX, lp.x + view.width / 2f, lp.y + view.height / 2f)
                     } else if (event.actionMasked == MotionEvent.ACTION_UP) {
-                        // 短按点位图标 = 打开该事件参数编辑（v0.3.2 用户规格）
                         onTapRef?.invoke(order)
                     }
                     true
@@ -166,9 +214,53 @@ class MarkerLayerController private constructor(context: Context) {
         }
     }
 
-    // ---- 标记视图：序号圆标 + 十字刻线 ----
+    // ---- 连线层（滑动起点→终点） ----
 
-    private class MarkerView(context: Context, val number: Int, val type: ActionType, val fingerCount: Int) : View(context) {
+    private fun showLineLayer() {
+        if (lines.isEmpty()) return
+        if (lineLayer != null) {
+            (lineLayer as LineCanvas).redraw(lines)
+            return
+        }
+        val dm = appContext.resources.displayMetrics
+        val view = LineCanvas(appContext, lines)
+        val lp = WindowManager.LayoutParams(
+            dm.widthPixels, dm.heightPixels,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        runCatching { wm.addView(view, lp) }
+            .onFailure { android.util.Log.e("TapPilotMarker", "addView line layer failed", it) }
+        lineLayer = view
+    }
+
+    private class LineCanvas(context: Context, lines: List<Pair<Pair<Float, Float>, Pair<Float, Float>>>) : View(context) {
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f * resources.displayMetrics.density
+            color = 0xFF7A9B6E.toInt()
+            strokeCap = Paint.Cap.ROUND
+        }
+        private var current = lines
+
+        fun redraw(lines: List<Pair<Pair<Float, Float>, Pair<Float, Float>>>) {
+            current = lines
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            current.forEach { (a, b) ->
+                canvas.drawLine(a.first, a.second, b.first, b.second, linePaint)
+            }
+        }
+    }
+
+    // ---- 标记视图：序号十字准星 + 右下角徽标 ----
+
+    private class MarkerView(context: Context, val number: Int, val badge: MarkerBadge, val fingerIndex: Int) : View(context) {
 
         private val density = resources.displayMetrics.density
         val sizePx: Int = (44 * density).toInt()
@@ -195,10 +287,15 @@ class MarkerLayerController private constructor(context: Context) {
             textSize = 13 * density
             isFakeBoldText = true
         }
-        private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // 徽标：白底圆 + 描边 + icon（占右下角约 1/4，任意背景可读）
+        private val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = 0xE6FFFFFF.toInt()
+        }
+        private val badgeRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f * density
             color = strokeColor
-            textAlign = Paint.Align.CENTER
-            isFakeBoldText = true
         }
         private val badgeFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
@@ -236,51 +333,63 @@ class MarkerLayerController private constructor(context: Context) {
             val y = c - (textPaint.descent() + textPaint.ascent()) / 2f
             canvas.drawText(number.toString(), c, y, textPaint)
 
-            // 右下角类型标识（用户规格：不同事件类型一眼区别，参考同类项目图标设计）
-            drawTypeBadge(canvas, c, r)
+            // 右下角徽标（占约 1/4 区域，带白底）
+            drawBadge(canvas, c, r)
         }
 
-        /** 右下角小标识区分事件类型：双圈=双击 / 「长」=长按 / 小三角=滑动 / 「N指」=多指 / 小方块=区域。 */
-        private fun drawTypeBadge(canvas: Canvas, c: Float, r: Float) {
-            val bx = c + r * 0.85f
-            val by = c + r * 0.85f
-            val s = 3.2f * density
-            when (type) {
-                ActionType.DOUBLE_CLICK -> {
-                    val savedWidth = ringPaint.strokeWidth
-                    ringPaint.strokeWidth = 1.2f * density
-                    ringPaint.color = strokeColor
-                    canvas.drawCircle(bx, by, s, ringPaint)
-                    canvas.drawCircle(bx, by, s * 0.55f, ringPaint)
-                    ringPaint.strokeWidth = savedWidth
-                }
-                ActionType.LONG_PRESS -> {
-                    badgeTextPaint.textSize = 9f * density
-                    badgeTextPaint.textAlign = Paint.Align.CENTER
-                    canvas.drawText("长", bx, by + 3f * density, badgeTextPaint)
-                }
-                ActionType.SWIPE -> {
-                    val path = android.graphics.Path().apply {
-                        moveTo(bx - s, by - s * 0.6f)
-                        lineTo(bx + s, by)
-                        lineTo(bx - s, by + s * 0.6f)
+        /** 徽标：右下角 1/4 区域、白底圆、icon 化。 */
+        private fun drawBadge(canvas: Canvas, c: Float, r: Float) {
+            val b = when (badge) {
+                MarkerBadge.NONE, MarkerBadge.CLICK -> return
+                else -> c + r * 0.55f
+            }
+            val br = r * 0.62f // 徽标半径：约 1/4 面积
+            // 白底 + 描边
+            canvas.drawCircle(b, b, br, badgeBgPaint)
+            canvas.drawCircle(b, b, br, badgeRingPaint)
+            when (badge) {
+                MarkerBadge.SWIPE_START -> {
+                    // 实心小三角（起点）
+                    val path = Path().apply {
+                        moveTo(b - br * 0.5f, b - br * 0.45f)
+                        lineTo(b + br * 0.55f, b)
+                        lineTo(b - br * 0.5f, b + br * 0.45f)
                         close()
                     }
-                    badgeFillPaint.color = strokeColor
                     canvas.drawPath(path, badgeFillPaint)
                 }
-                ActionType.MULTI_CLICK -> {
-                    badgeTextPaint.textSize = 8f * density
-                    badgeTextPaint.textAlign = Paint.Align.CENTER
-                    canvas.drawText("${fingerCount}指", bx, by + 3f * density, badgeTextPaint)
+                MarkerBadge.SWIPE_END, MarkerBadge.AREA -> {
+                    // 实心小方块（终点 / 区域）
+                    canvas.drawRect(b - br * 0.45f, b - br * 0.45f, b + br * 0.45f, b + br * 0.45f, badgeFillPaint)
                 }
-                ActionType.AREA_CLICK -> {
-                    badgeFillPaint.color = strokeColor
-                    canvas.drawRect(bx - s, by - s, bx + s, by + s, badgeFillPaint)
+                MarkerBadge.DOUBLE -> {
+                    // 双小圆点（双击）
+                    canvas.drawCircle(b - br * 0.3f, b, br * 0.26f, badgeFillPaint)
+                    canvas.drawCircle(b + br * 0.3f, b, br * 0.26f, badgeFillPaint)
                 }
-                ActionType.CLICK, ActionType.DELAY, ActionType.BACK, ActionType.HOME -> {
-                    // 单击无标识；DELAY/BACK/HOME 无坐标不显示
+                MarkerBadge.LONG -> {
+                    // 长按：竖线 + 底线（pause icon）
+                    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 1.6f * density
+                        strokeCap = Paint.Cap.ROUND
+                        color = strokeColor
+                    }
+                    canvas.drawLine(b, b - br * 0.45f, b, b + br * 0.1f, p)
+                    canvas.drawLine(b, b + br * 0.45f, b, b + br * 0.1f, p)
+                    canvas.drawLine(b - br * 0.35f, b + br * 0.45f, b + br * 0.35f, b + br * 0.45f, p)
                 }
+                MarkerBadge.MULTI -> {
+                    // 多指：手指序号
+                    val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = strokeColor
+                        textAlign = Paint.Align.CENTER
+                        textSize = 10f * density
+                        isFakeBoldText = true
+                    }
+                    canvas.drawText(fingerIndex.toString(), b, b + 3.5f * density, tp)
+                }
+                MarkerBadge.NONE, MarkerBadge.CLICK -> Unit
             }
         }
     }
