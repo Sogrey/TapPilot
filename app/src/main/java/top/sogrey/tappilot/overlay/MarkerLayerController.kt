@@ -202,6 +202,7 @@ class MarkerLayerController private constructor(context: Context) {
     // ---- 画布视图 ----
 
     private inner class MarkerCanvasView(context: Context) : View(context) {
+        init { isClickable = true; isFocusable = true }
         private val density = resources.displayMetrics.density
         private val markerSize = 44f * density
         private val hitRadius = markerSize * 0.6f
@@ -301,51 +302,34 @@ class MarkerLayerController private constructor(context: Context) {
         }
 
         private fun drawBadge(canvas: Canvas, cx: Float, cy: Float, r: Float, m: VisualMarker) {
-            val br = r * 0.42f // 徽标半径（缩小，紧贴圆）
-            // 徽标在圆外右下角（参考图：圆外、轻微邻接）
-            val bx = cx + r + br * 0.3f
-            val by = cy + r + br * 0.3f
             if (m.badge == MarkerBadge.NONE || m.badge == MarkerBadge.CLICK) return
-            // 白底圆（双击不要白底，只要两个点）
-            if (m.badge != MarkerBadge.DOUBLE) {
-                canvas.drawCircle(bx, by, br, badgeBgPaint)
-                canvas.drawCircle(bx, by, br, badgeRingPaint)
+            // 文字内容
+            val text = when (m.badge) {
+                MarkerBadge.DOUBLE -> "双"
+                MarkerBadge.LONG -> "长"
+                MarkerBadge.SWIPE_START -> "起"
+                MarkerBadge.SWIPE_END -> "终"
+                MarkerBadge.AREA -> "区"
+                MarkerBadge.MULTI -> "${m.fingerIndex}指"
+                else -> return
             }
-            when (m.badge) {
-                MarkerBadge.SWIPE_START -> {
-                    val path = Path().apply {
-                        moveTo(bx - br * 0.5f, by - br * 0.45f)
-                        lineTo(bx + br * 0.55f, by)
-                        lineTo(bx - br * 0.5f, by + br * 0.45f)
-                        close()
-                    }
-                    canvas.drawPath(path, badgeFillPaint)
-                }
-                MarkerBadge.SWIPE_END, MarkerBadge.AREA -> {
-                    canvas.drawRect(bx - br * 0.45f, by - br * 0.45f, bx + br * 0.45f, by + br * 0.45f, badgeFillPaint)
-                }
-                MarkerBadge.DOUBLE -> {
-                    canvas.drawCircle(bx - br * 0.32f, by, br * 0.24f, badgeFillPaint)
-                    canvas.drawCircle(bx + br * 0.32f, by, br * 0.24f, badgeFillPaint)
-                }
-                MarkerBadge.LONG -> {
-                    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        style = Paint.Style.STROKE; strokeWidth = 1.6f * density
-                        strokeCap = Paint.Cap.ROUND; color = strokeColor
-                    }
-                    canvas.drawLine(bx, by - br * 0.45f, bx, by + br * 0.1f, p)
-                    canvas.drawLine(bx, by + br * 0.45f, bx, by + br * 0.1f, p)
-                    canvas.drawLine(bx - br * 0.35f, by + br * 0.45f, bx + br * 0.35f, by + br * 0.45f, p)
-                }
-                MarkerBadge.MULTI -> {
-                    val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = strokeColor; textAlign = Paint.Align.CENTER
-                        textSize = 10f * density; isFakeBoldText = true
-                    }
-                    canvas.drawText(m.fingerIndex.toString(), bx, by + 3.5f * density, tp)
-                }
-                MarkerBadge.NONE, MarkerBadge.CLICK -> Unit
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = strokeColor; textAlign = Paint.Align.CENTER
+                textSize = 8f * density; isFakeBoldText = true
             }
+            // 圆内右下 1/4 位置（不脱离主图）
+            val bx = cx + r * 0.45f
+            val by = cy + r * 0.45f
+            val textW = tp.measureText(text)
+            val textH = tp.descent() - tp.ascent()
+            val pad = 1.5f * density
+            // 文字背景色块
+            canvas.drawRect(
+                bx - textW / 2f - pad, by - textH / 2f - pad,
+                bx + textW / 2f + pad, by + textH / 2f + pad,
+                badgeBgPaint,
+            )
+            canvas.drawText(text, bx, by + textH / 3f, tp)
         }
 
         // ---- 触摸：命中检测 → 拖拽/短按 ----
