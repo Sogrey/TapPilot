@@ -329,34 +329,29 @@ class MarkerLayerController private constructor(context: Context) {
             else -> null
         }
 
-        /** 徽标白底（最底层画，不遮序号）。 */
+        /** 徽标白底（最底层画，不遮序号）。背景宽高 = 主圆半径，贴边对齐右下。 */
         private fun drawBadgeBg(canvas: Canvas, cx: Float, cy: Float, r: Float) {
             val text = badgeText() ?: return
-            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = strokeColor; textAlign = Paint.Align.CENTER
-                textSize = 8f * density; isFakeBoldText = true
-            }
-            val bx = cx + r * 0.45f
-            val by = cy + r * 0.45f
-            val textW = tp.measureText(text)
-            val textH = tp.descent() - tp.ascent()
-            val pad = 1.5f * density
+            // 背景宽高 = 圆半径，中心在圆右下边缘（贴边对齐）
+            val bx = cx + r
+            val by = cy + r
+            val half = r / 2f
             canvas.drawRect(
-                bx - textW / 2f - pad, by - textH / 2f - pad,
-                bx + textW / 2f + pad, by + textH / 2f + pad,
+                bx - half, by - half,
+                bx + half, by + half,
                 badgeBgPaint,
             )
         }
 
-        /** 徽标文字（顶层画，在圆和序号之上）。 */
+        /** 徽标文字（顶层画，居中在背景上）。 */
         private fun drawBadgeText(canvas: Canvas, cx: Float, cy: Float, r: Float) {
             val text = badgeText() ?: return
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = strokeColor; textAlign = Paint.Align.CENTER
                 textSize = 8f * density; isFakeBoldText = true
             }
-            val bx = cx + r * 0.45f
-            val by = cy + r * 0.45f
+            val bx = cx + r
+            val by = cy + r
             val textH = tp.descent() - tp.ascent()
             canvas.drawText(text, bx, by + textH / 3f, tp)
         }
