@@ -295,10 +295,7 @@ class MarkerLayerController private constructor(context: Context) {
             // 徽标白底先画（最底层，不遮序号）——用户规格
             drawBadgeBg(canvas, c, c, r)
 
-            // 半透明纸底
-            circlePaint.color = fillColor
-            canvas.drawCircle(c, c, r, circlePaint)
-            // 3/4 圆弧（跳过右下 1/4，给徽标白底让位）
+            // 3/4 圆弧（跳过右下 1/4，给徽标白底让位）——无填充，背景透明
             if (pressHighlight) ringPaint.strokeWidth = 3.5f * density else ringPaint.strokeWidth = 2f * density
             ringPaint.color = if (pressHighlight) Color.rgb(0xB0, 0x3A, 0x2E) else strokeColor
             val rectF = android.graphics.RectF(c - r, c - r, c + r, c + r)
@@ -332,9 +329,9 @@ class MarkerLayerController private constructor(context: Context) {
         /** 徽标白底（最底层画，不遮序号）。背景宽高 = 主圆半径，贴边对齐右下。 */
         private fun drawBadgeBg(canvas: Canvas, cx: Float, cy: Float, r: Float) {
             val text = badgeText() ?: return
-            // 背景宽高 = 圆半径，中心在圆右下边缘（贴边对齐）
-            val bx = cx + r
-            val by = cy + r
+            // 背景宽高 = 圆半径，中心在圆内右下（参考图：半压圆边缘）
+            val bx = cx + r * 0.7f
+            val by = cy + r * 0.7f
             val half = r / 2f
             canvas.drawRect(
                 bx - half, by - half,
@@ -350,8 +347,8 @@ class MarkerLayerController private constructor(context: Context) {
                 color = strokeColor; textAlign = Paint.Align.CENTER
                 textSize = 8f * density; isFakeBoldText = true
             }
-            val bx = cx + r
-            val by = cy + r
+            val bx = cx + r * 0.7f
+            val by = cy + r * 0.7f
             val textH = tp.descent() - tp.ascent()
             canvas.drawText(text, bx, by + textH / 3f, tp)
         }
