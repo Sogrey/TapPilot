@@ -333,13 +333,6 @@ class FloatHubController private constructor(context: Context) {
             onMoved = { order, field, x, y -> onMarkerMoved(order, field, x, y) },
             onTap = { order -> onMarkerTap(order) },
         )
-        // 画布窗口可能盖住控制条——重新挂载控制条提升到 z-order 顶部
-        if (rail != null) {
-            val r = rail!!
-            runCatching { wm.removeView(r) }
-            addRail(expandedState = expanded)
-        }
-        refreshShowButton() // 在新 rail 上刷新图标
     }
 
     /** 点位图标短按：打开流程面板并进入该事件参数编辑。 */
